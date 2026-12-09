@@ -61,8 +61,21 @@ export function createAppointmentsRoutes(
     '/patient/appointments',
     deps.requireAuth,
     deps.requireRole('patient'),
-    validate({ query: z.object({ status: statusEnum.optional() }) }),
+    validate({
+      query: z.object({
+        status: statusEnum.optional(),
+        page: z.coerce.number().int().min(1).optional(),
+        limit: z.coerce.number().int().min(1).max(100).optional(),
+      }),
+    }),
     controller.listPatient,
+  );
+  router.get(
+    '/appointments/:id',
+    deps.requireAuth,
+    deps.requireRole('patient', 'doctor', 'admin'),
+    validate({ params: idParams }),
+    controller.getById,
   );
   router.patch(
     '/appointments/:id/cancel',
@@ -88,6 +101,8 @@ export function createAppointmentsRoutes(
       query: z.object({
         status: statusEnum.optional(),
         date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+        page: z.coerce.number().int().min(1).optional(),
+        limit: z.coerce.number().int().min(1).max(100).optional(),
       }),
     }),
     controller.listDoctor,
@@ -110,7 +125,8 @@ export function createAppointmentsRoutes(
         status: statusEnum.optional(),
         doctorId: z.string().uuid().optional(),
         patientId: z.string().uuid().optional(),
-        limit: z.coerce.number().int().min(1).max(200).optional(),
+        page: z.coerce.number().int().min(1).optional(),
+        limit: z.coerce.number().int().min(1).max(100).optional(),
       }),
     }),
     controller.listAdmin,

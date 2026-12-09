@@ -1,16 +1,124 @@
 import { Pool } from 'pg';
+import { withTransaction } from '../db/pool.js';
 import { ForbiddenError, NotFoundError } from '../lib/errors.js';
+import { buildPaginationMeta, normalizePagination } from '../lib/pagination.js';
 import { AuthenticatedUser } from '../middleware/auth.js';
 import { recordAuditLog } from './audit.service.js';
 
 export function createAccessService(pool: Pool) {
   return {
+    async getOwnPatientProfile(patientId: string, ipAddress?: string) {
+      const res = await pool.query<{
+        user_id: string;
+        email: string;
+        full_name: string;
+        date_of_birth: string;
+        gender: string | null;
+        phone: string | null;
+        blood_group: string | null;
+        allergies: string | null;
+        emergency_contact: string | null;
+      }>(
+        `SELECT p.user_id, u.email, u.full_name, p.date_of_birth::text,
+                p.gender, p.phone, p.blood_group, p.allergies, p.emergency_contact
+         FROM patient_profiles p
+         JOIN users u ON u.id = p.user_id
+         WHERE p.user_id = $1`,
+        [patientId],
+      );
+      const p = res.rows[0];
+      if (!p) {
+        throw new NotFoundError('Patient profile not found');
+      }
+
+      await recordAuditLog(pool, {
+        actorId: patientId,
+        actorRole: 'patient',
+        action: 'PATIENT_PROFILE_READ',
+        resourceType: 'patient_profile',
+        resourceId: patientId,
+        ipAddress,
+      });
+
+      return {
+        userId: p.user_id,
+        email: p.email,
+        fullName: p.full_name,
+        dateOfBirth: p.date_of_birth,
+        gender: p.gender,
+        phone: p.phone,
+        bloodGroup: p.blood_group,
+        allergies: p.allergies,
+        emergencyContact: p.emergency_contact,
+      };
+    },
+
+    async updateOwnPatientProfile(
+      patientId: string,
+      input: {
+        fullName?: string;
+        gender?: string | null;
+        phone?: string | null;
+        bloodGroup?: string | null;
+        allergies?: string | null;
+        emergencyContact?: string | null;
+      },
+      ipAddress?: string,
+    ) {
+      await withTransaction(pool, async (client) => {
+        if (input.fullName !== undefined) {
+          await client.query(
+            `UPDATE users SET full_name = $1, updated_at = now() WHERE id = $2`,
+            [input.fullName.trim(), patientId],
+          );
+        }
+
+        const up = await client.query(
+          `UPDATE patient_profiles
+           SET gender = CASE WHEN $1::boolean THEN $2 ELSE gender END,
+               phone = CASE WHEN $3::boolean THEN $4 ELSE phone END,
+               blood_group = CASE WHEN $5::boolean THEN $6 ELSE blood_group END,
+               allergies = CASE WHEN $7::boolean THEN $8 ELSE allergies END,
+               emergency_contact = CASE WHEN $9::boolean THEN $10 ELSE emergency_contact END,
+               updated_at = now()
+           WHERE user_id = $11
+           RETURNING user_id`,
+          [
+            input.gender !== undefined,
+            input.gender ?? null,
+            input.phone !== undefined,
+            input.phone ?? null,
+            input.bloodGroup !== undefined,
+            input.bloodGroup ?? null,
+            input.allergies !== undefined,
+            input.allergies ?? null,
+            input.emergencyContact !== undefined,
+            input.emergencyContact ?? null,
+            patientId,
+          ],
+        );
+        if (!up.rows[0]) {
+          throw new NotFoundError('Patient profile not found');
+        }
+
+        await recordAuditLog(client, {
+          actorId: patientId,
+          actorRole: 'patient',
+          action: 'PATIENT_PROFILE_UPDATED',
+          resourceType: 'patient_profile',
+          resourceId: patientId,
+          ipAddress,
+        });
+      });
+
+      return this.getOwnPatientProfile(patientId, ipAddress);
+    },
+
     async getPatientSummary(
       actor: AuthenticatedUser,
       targetPatientId: string,
       ipAddress?: string,
     ) {
-      // Patient ownership check
       if (actor.role === 'patient' && actor.id !== targetPatientId) {
         await recordAuditLog(pool, {
           actorId: actor.id,
@@ -23,7 +131,6 @@ export function createAccessService(pool: Pool) {
         throw new ForbiddenError('Patients can only access their own profile data');
       }
 
-      // Doctor relationship check: doctor must have a non-cancelled appointment with this patient
       if (actor.role === 'doctor') {
         const rel = await pool.query<{ exists: boolean }>(
           `SELECT EXISTS(
@@ -104,7 +211,11 @@ export function createAccessService(pool: Pool) {
       };
     },
 
-    async getAuditLogs(actor: AuthenticatedUser, limit = 50, ipAddress?: string) {
+    async getAuditLogs(
+      actor: AuthenticatedUser,
+      options: { page?: number; limit?: number },
+      ipAddress?: string,
+    ) {
       await recordAuditLog(pool, {
         actorId: actor.id,
         actorRole: actor.role,
@@ -113,14 +224,23 @@ export function createAccessService(pool: Pool) {
         ipAddress,
       });
 
+      const { page, limit, offset } = normalizePagination(options.page, options.limit, 50, 200);
+      const countRes = await pool.query<{ total: string }>(
+        'SELECT count(*)::text AS total FROM audit_logs',
+      );
+      const total = Number(countRes.rows[0]?.total ?? 0);
+
       const res = await pool.query(
         `SELECT id, actor_id, actor_role, action, resource_type, resource_id, metadata, created_at
          FROM audit_logs
          ORDER BY created_at DESC
-         LIMIT $1`,
-        [limit],
+         LIMIT $1 OFFSET $2`,
+        [limit, offset],
       );
-      return res.rows;
+      return {
+        logs: res.rows,
+        pagination: buildPaginationMeta(page, limit, total),
+      };
     },
   };
 }

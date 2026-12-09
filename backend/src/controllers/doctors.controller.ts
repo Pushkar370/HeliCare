@@ -7,7 +7,7 @@ export function createDoctorsController(service: ReturnType<typeof createDoctors
     async listPublic(req: Request, res: Response, next: NextFunction) {
       try {
         const q = req.query as Record<string, unknown>;
-        const doctors = await service.listPublicDoctors({
+        const result = await service.listPublicDoctors({
           specialty: typeof q.specialty === 'string' ? q.specialty : undefined,
           language: typeof q.language === 'string' ? q.language : undefined,
           search: typeof q.search === 'string' ? q.search : undefined,
@@ -15,7 +15,7 @@ export function createDoctorsController(service: ReturnType<typeof createDoctors
           page: typeof q.page === 'number' ? q.page : undefined,
           limit: typeof q.limit === 'number' ? q.limit : undefined,
         });
-        res.status(200).json({ doctors });
+        res.status(200).json(result);
       } catch (err) {
         next(err);
       }
@@ -97,10 +97,14 @@ export function createDoctorsController(service: ReturnType<typeof createDoctors
       }
     },
 
-    async adminListDoctors(_req: Request, res: Response, next: NextFunction) {
+    async adminListDoctors(req: Request, res: Response, next: NextFunction) {
       try {
-        const doctors = await service.adminListDoctors();
-        res.status(200).json({ doctors });
+        const q = req.query as Record<string, unknown>;
+        const result = await service.adminListDoctors({
+          page: typeof q.page === 'number' ? q.page : undefined,
+          limit: typeof q.limit === 'number' ? q.limit : undefined,
+        });
+        res.status(200).json(result);
       } catch (err) {
         next(err);
       }

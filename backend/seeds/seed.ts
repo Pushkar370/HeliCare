@@ -23,14 +23,14 @@ export async function seedDatabase(pool: Pool): Promise<void> {
   await withTransaction(pool, async (client) => {
     // 1. Users (synthetic .example emails only)
     await client.query(
-      `INSERT INTO users (id, email, password_hash, role, full_name)
+      `INSERT INTO users (id, email, password_hash, role, full_name, email_verified_at)
        VALUES
-         ($1, 'ops.admin@clinic.example', $7, 'admin', 'Clinic Operations Admin (Mock)'),
-         ($2, 'dr.ananya@clinic.example', $7, 'doctor', 'Dr. Ananya Rao'),
-         ($3, 'dr.rohan@clinic.example', $7, 'doctor', 'Dr. Rohan Kulkarni'),
-         ($4, 'dr.kabir@clinic.example', $7, 'doctor', 'Dr. Kabir Sen'),
-         ($5, 'aarav.patel@patient.example', $7, 'patient', 'Aarav Patel (Mock)'),
-         ($6, 'nisha.verma@patient.example', $7, 'patient', 'Nisha Verma (Mock)')
+         ($1, 'ops.admin@clinic.example', $7, 'admin', 'Clinic Operations Admin (Mock)', now()),
+         ($2, 'dr.ananya@clinic.example', $7, 'doctor', 'Dr. Ananya Rao', now()),
+         ($3, 'dr.rohan@clinic.example', $7, 'doctor', 'Dr. Rohan Kulkarni', now()),
+         ($4, 'dr.kabir@clinic.example', $7, 'doctor', 'Dr. Kabir Sen', now()),
+         ($5, 'aarav.patel@patient.example', $7, 'patient', 'Aarav Patel (Mock)', now()),
+         ($6, 'nisha.verma@patient.example', $7, 'patient', 'Nisha Verma (Mock)', now())
        ON CONFLICT (email) DO NOTHING`,
       [IDS.admin, IDS.doc1, IDS.doc2, IDS.doc3, IDS.patient1, IDS.patient2, demoPasswordHash],
     );
@@ -100,8 +100,8 @@ export async function seedDatabase(pool: Pool): Promise<void> {
     );
 
     await client.query(
-      `INSERT INTO prescriptions (id, appointment_id, patient_id, doctor_id, diagnosis, general_instructions)
-       VALUES ($1, $2, $3, $4, 'Borderline dyslipidemia (synthetic demo)', 'Sample dietary advice only.')
+      `INSERT INTO prescriptions (id, appointment_id, patient_id, doctor_id, status, version, diagnosis, general_instructions)
+       VALUES ($1, $2, $3, $4, 'draft', 1, 'Borderline dyslipidemia (synthetic demo)', 'Sample dietary advice only.')
        ON CONFLICT (id) DO NOTHING`,
       [IDS.rx1, IDS.apt1, IDS.patient1, IDS.doc2],
     );
@@ -119,8 +119,16 @@ export async function seedDatabase(pool: Pool): Promise<void> {
     }
 
     await client.query(
-      `INSERT INTO medical_records (id, patient_id, doctor_id, appointment_id, record_type, title, clinical_notes, vitals)
-       VALUES ($1, $2, $3, $4, 'consultation_note', 'Preventive Cardiology Follow-Up (Mock)', 'Synthetic baseline note.', '{"bp":"118/76","hr":68,"temp_c":36.7}'::jsonb)
+      `UPDATE prescriptions
+       SET status = 'issued',
+           issued_at = COALESCE(issued_at, now())
+       WHERE id = $1 AND status = 'draft'`,
+      [IDS.rx1],
+    );
+
+    await client.query(
+      `INSERT INTO medical_records (id, patient_id, doctor_id, appointment_id, record_type, title, diagnosis, clinical_notes, vitals)
+       VALUES ($1, $2, $3, $4, 'consultation_note', 'Preventive Cardiology Follow-Up (Mock)', 'Borderline dyslipidemia (synthetic)', 'Synthetic baseline note.', '{"bp":"118/76","hr":68,"temp_c":36.7}'::jsonb)
        ON CONFLICT (id) DO NOTHING`,
       [IDS.rec1, IDS.patient1, IDS.doc2, IDS.apt1],
     );

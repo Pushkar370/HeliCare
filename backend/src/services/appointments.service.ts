@@ -2,6 +2,9 @@ import { Pool, PoolClient } from 'pg';
 import { withTransaction } from '../db/pool.js';
 import { AppError, ConflictError, ForbiddenError, NotFoundError } from '../lib/errors.js';
 import { istDateTimeToUtc, istDateToUtcBounds, utcToIstParts } from '../lib/istTime.js';
+import { buildPaginationMeta, normalizePagination } from '../lib/pagination.js';
+import { ReminderScheduler } from '../jobs/reminders.js';
+import { AuthenticatedUser } from '../middleware/auth.js';
 import { recordAuditLog } from './audit.service.js';
 import { MIN_BOOKING_LEAD_MINUTES } from './doctors.service.js';
 
@@ -29,7 +32,7 @@ interface PgLikeError {
   constraint?: string;
 }
 
-export function createAppointmentsService(pool: Pool) {
+export function createAppointmentsService(pool: Pool, reminderScheduler?: ReminderScheduler) {
   /**
    * Validates that [slotStart, slotEnd) is in the future with minimum lead time,
    * matches an active doctor_availability slot boundary in Asia/Kolkata, and does not
@@ -167,7 +170,7 @@ export function createAppointmentsService(pool: Pool) {
       const slotEnd = new Date(input.slotEnd);
 
       try {
-        return await withTransaction(pool, async (client) => {
+        const appointment = await withTransaction(pool, async (client) => {
           await validateSlotEligibility(client, input.doctorId, slotStart, slotEnd, now);
 
           const ins = await client.query(
@@ -203,6 +206,11 @@ export function createAppointmentsService(pool: Pool) {
 
           return mapRow(created);
         });
+        await reminderScheduler?.scheduleAppointmentReminders(
+          appointment.id as string,
+          new Date(appointment.slotStart),
+        );
+        return appointment;
       } catch (err) {
         const pgErr = err as PgLikeError;
         if (pgErr?.code === '23P01') {
@@ -215,23 +223,92 @@ export function createAppointmentsService(pool: Pool) {
       }
     },
 
-    async listPatientAppointments(patientId: string, status?: string) {
+    async listPatientAppointments(
+      patientId: string,
+      options: { status?: string; page?: number; limit?: number } = {},
+    ) {
+      const { page, limit, offset } = normalizePagination(options.page, options.limit);
       const values: unknown[] = [patientId];
       let where = 'a.patient_id = $1';
-      if (status) {
-        values.push(status);
+      if (options.status) {
+        values.push(options.status);
         where += ` AND a.status = $${values.length}`;
       }
+      const countRes = await pool.query<{ total: string }>(
+        `SELECT count(*)::text AS total FROM appointments a WHERE ${where}`,
+        values,
+      );
+      const total = Number(countRes.rows[0]?.total ?? 0);
+
       const res = await pool.query(
         `SELECT a.*, u.full_name AS doctor_name, d.specialty
          FROM appointments a
          JOIN doctor_profiles d ON d.user_id = a.doctor_id
          JOIN users u ON u.id = a.doctor_id
          WHERE ${where}
-         ORDER BY a.slot_start DESC`,
-        values,
+         ORDER BY a.slot_start DESC
+         LIMIT $${values.length + 1} OFFSET $${values.length + 2}`,
+        [...values, limit, offset],
       );
-      return res.rows.map(mapRow);
+      return {
+        appointments: res.rows.map(mapRow),
+        pagination: buildPaginationMeta(page, limit, total),
+      };
+    },
+
+    async getAppointmentById(
+      actor: AuthenticatedUser,
+      appointmentId: string,
+      ipAddress?: string,
+    ) {
+      const res = await pool.query(
+        `SELECT a.*, du.full_name AS doctor_name, d.specialty, pu.full_name AS patient_name
+         FROM appointments a
+         JOIN doctor_profiles d ON d.user_id = a.doctor_id
+         JOIN users du ON du.id = a.doctor_id
+         JOIN users pu ON pu.id = a.patient_id
+         WHERE a.id = $1`,
+        [appointmentId],
+      );
+      const row = res.rows[0];
+      if (!row) {
+        throw new NotFoundError('Appointment not found');
+      }
+
+      if (actor.role === 'patient' && row.patient_id !== actor.id) {
+        await recordAuditLog(pool, {
+          actorId: actor.id,
+          actorRole: actor.role,
+          action: 'APPOINTMENT_ACCESS_DENIED',
+          resourceType: 'appointment',
+          resourceId: appointmentId,
+          ipAddress,
+        });
+        throw new ForbiddenError('You can only view your own appointments');
+      }
+
+      if (actor.role === 'doctor' && row.doctor_id !== actor.id) {
+        await recordAuditLog(pool, {
+          actorId: actor.id,
+          actorRole: actor.role,
+          action: 'APPOINTMENT_ACCESS_DENIED',
+          resourceType: 'appointment',
+          resourceId: appointmentId,
+          ipAddress,
+        });
+        throw new ForbiddenError('Doctors can only view their own appointments');
+      }
+
+      await recordAuditLog(pool, {
+        actorId: actor.id,
+        actorRole: actor.role,
+        action: 'APPOINTMENT_READ',
+        resourceType: 'appointment',
+        resourceId: appointmentId,
+        ipAddress,
+      });
+
+      return mapRow(row);
     },
 
     async cancelByPatient(
@@ -376,8 +453,9 @@ export function createAppointmentsService(pool: Pool) {
 
     async listDoctorAppointments(
       doctorId: string,
-      filters: { status?: string; date?: string },
+      filters: { status?: string; date?: string; page?: number; limit?: number },
     ) {
+      const { page, limit, offset } = normalizePagination(filters.page, filters.limit);
       const values: unknown[] = [doctorId];
       let where = 'a.doctor_id = $1';
 
@@ -391,15 +469,25 @@ export function createAppointmentsService(pool: Pool) {
         where += ` AND a.slot_start >= $${values.length - 1} AND a.slot_start < $${values.length}`;
       }
 
+      const countRes = await pool.query<{ total: string }>(
+        `SELECT count(*)::text AS total FROM appointments a WHERE ${where}`,
+        values,
+      );
+      const total = Number(countRes.rows[0]?.total ?? 0);
+
       const res = await pool.query(
         `SELECT a.*, u.full_name AS patient_name
          FROM appointments a
          JOIN users u ON u.id = a.patient_id
          WHERE ${where}
-         ORDER BY a.slot_start ASC`,
-        values,
+         ORDER BY a.slot_start ASC
+         LIMIT $${values.length + 1} OFFSET $${values.length + 2}`,
+        [...values, limit, offset],
       );
-      return res.rows.map(mapRow);
+      return {
+        appointments: res.rows.map(mapRow),
+        pagination: buildPaginationMeta(page, limit, total),
+      };
     },
 
     async updateStatusByDoctor(
@@ -460,8 +548,10 @@ export function createAppointmentsService(pool: Pool) {
       status?: string;
       doctorId?: string;
       patientId?: string;
+      page?: number;
       limit?: number;
     }) {
+      const { page, limit, offset } = normalizePagination(filters.page, filters.limit);
       const conditions: string[] = [];
       const values: unknown[] = [];
 
@@ -479,7 +569,11 @@ export function createAppointmentsService(pool: Pool) {
       }
 
       const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
-      values.push(filters.limit ?? 50);
+      const countRes = await pool.query<{ total: string }>(
+        `SELECT count(*)::text AS total FROM appointments a ${where}`,
+        values,
+      );
+      const total = Number(countRes.rows[0]?.total ?? 0);
 
       const res = await pool.query(
         `SELECT a.*, du.full_name AS doctor_name, d.specialty, pu.full_name AS patient_name
@@ -489,10 +583,13 @@ export function createAppointmentsService(pool: Pool) {
          JOIN users pu ON pu.id = a.patient_id
          ${where}
          ORDER BY a.slot_start DESC
-         LIMIT $${values.length}`,
-        values,
+         LIMIT $${values.length + 1} OFFSET $${values.length + 2}`,
+        [...values, limit, offset],
       );
-      return res.rows.map(mapRow);
+      return {
+        appointments: res.rows.map(mapRow),
+        pagination: buildPaginationMeta(page, limit, total),
+      };
     },
   };
 }

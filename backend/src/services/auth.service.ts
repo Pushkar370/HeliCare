@@ -3,6 +3,11 @@ import { Pool } from 'pg';
 import { AppEnv } from '../config/env.js';
 import { withTransaction } from '../db/pool.js';
 import { AppError, ConflictError, UnauthorizedError } from '../lib/errors.js';
+import {
+  buildEmailVerificationEmail,
+  buildPasswordResetEmail,
+  EmailProvider,
+} from '../lib/email.js';
 import { hashPassword, verifyPassword } from '../lib/password.js';
 import {
   generateRefreshToken,
@@ -38,7 +43,11 @@ export interface AuthResult {
   };
 }
 
-export function createAuthService(pool: Pool, env: AppEnv) {
+export function createAuthService(
+  pool: Pool,
+  env: AppEnv,
+  emailProvider?: EmailProvider,
+) {
   const refreshExpiryDate = () =>
     new Date(Date.now() + env.REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000);
 
@@ -414,14 +423,224 @@ export function createAuthService(pool: Pool, env: AppEnv) {
         });
       });
 
-      return {
-        user: {
-          id: invite.user_id,
-          email: invite.email,
-          fullName: invite.full_name,
-          role: invite.role,
-        },
-      };
-    },
-  };
-}
+        return {
+          user: {
+            id: invite.user_id,
+            email: invite.email,
+            fullName: invite.full_name,
+            role: invite.role,
+          },
+        };
+      },
+
+      async requestEmailVerification(email: string, ipAddress?: string): Promise<void> {
+        const normalized = email.trim().toLowerCase();
+        const res = await pool.query<{
+          id: string;
+          email: string;
+          role: UserRole;
+          is_active: boolean;
+          email_verified_at: Date | null;
+        }>(
+          'SELECT id, email, role, is_active, email_verified_at FROM users WHERE email = $1',
+          [normalized],
+        );
+        const user = res.rows[0];
+        if (!user || !user.is_active || user.email_verified_at !== null) {
+          return;
+        }
+
+        const rawToken = generateRefreshToken();
+        const tokenHash = hashRefreshToken(rawToken);
+        const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+
+        await withTransaction(pool, async (client) => {
+          await client.query(
+            `UPDATE email_verification_tokens
+             SET used_at = now()
+             WHERE user_id = $1 AND used_at IS NULL`,
+            [user.id],
+          );
+          await client.query(
+            `INSERT INTO email_verification_tokens (user_id, token_hash, expires_at)
+             VALUES ($1, $2, $3)`,
+            [user.id, tokenHash, expiresAt],
+          );
+          await recordAuditLog(client, {
+            actorId: user.id,
+            actorRole: user.role,
+            action: 'AUTH_EMAIL_VERIFICATION_REQUESTED',
+            resourceType: 'auth',
+            resourceId: user.id,
+            ipAddress,
+          });
+        });
+
+        await emailProvider?.send(buildEmailVerificationEmail(user.email, rawToken));
+      },
+
+      async verifyEmail(rawToken: string, ipAddress?: string) {
+        const tokenHash = hashRefreshToken(rawToken);
+        const res = await pool.query<{
+          id: string;
+          user_id: string;
+          expires_at: Date;
+          used_at: Date | null;
+          role: UserRole;
+        }>(
+          `SELECT evt.id, evt.user_id, evt.expires_at, evt.used_at, u.role
+           FROM email_verification_tokens evt
+           JOIN users u ON u.id = evt.user_id
+           WHERE evt.token_hash = $1`,
+          [tokenHash],
+        );
+        const row = res.rows[0];
+        if (!row) {
+          throw new AppError(400, 'INVALID_VERIFICATION_TOKEN', 'Verification token is invalid');
+        }
+        if (row.used_at !== null) {
+          throw new AppError(400, 'VERIFICATION_TOKEN_USED', 'Verification token has already been used');
+        }
+        if (new Date(row.expires_at).getTime() <= Date.now()) {
+          throw new AppError(400, 'VERIFICATION_TOKEN_EXPIRED', 'Verification token has expired');
+        }
+
+        await withTransaction(pool, async (client) => {
+          const upd = await client.query(
+            `UPDATE email_verification_tokens
+             SET used_at = now()
+             WHERE id = $1 AND used_at IS NULL`,
+            [row.id],
+          );
+          if (upd.rowCount !== 1) {
+            throw new AppError(400, 'VERIFICATION_TOKEN_USED', 'Verification token has already been used');
+          }
+          await client.query(
+            `UPDATE users SET email_verified_at = COALESCE(email_verified_at, now()), updated_at = now()
+             WHERE id = $1`,
+            [row.user_id],
+          );
+          await recordAuditLog(client, {
+            actorId: row.user_id,
+            actorRole: row.role,
+            action: 'AUTH_EMAIL_VERIFIED',
+            resourceType: 'user',
+            resourceId: row.user_id,
+            ipAddress,
+          });
+        });
+
+        return { verified: true };
+      },
+
+      async requestPasswordReset(email: string, ipAddress?: string): Promise<void> {
+        const normalized = email.trim().toLowerCase();
+        const res = await pool.query<{
+          id: string;
+          email: string;
+          role: UserRole;
+          is_active: boolean;
+        }>('SELECT id, email, role, is_active FROM users WHERE email = $1', [normalized]);
+        const user = res.rows[0];
+        if (!user || !user.is_active) {
+          return;
+        }
+
+        const rawToken = generateRefreshToken();
+        const tokenHash = hashRefreshToken(rawToken);
+        const expiresAt = new Date(Date.now() + 60 * 60 * 1000);
+
+        await withTransaction(pool, async (client) => {
+          await client.query(
+            `UPDATE password_reset_tokens
+             SET used_at = now()
+             WHERE user_id = $1 AND used_at IS NULL`,
+            [user.id],
+          );
+          await client.query(
+            `INSERT INTO password_reset_tokens (user_id, token_hash, expires_at)
+             VALUES ($1, $2, $3)`,
+            [user.id, tokenHash, expiresAt],
+          );
+          await recordAuditLog(client, {
+            actorId: user.id,
+            actorRole: user.role,
+            action: 'AUTH_PASSWORD_RESET_REQUESTED',
+            resourceType: 'auth',
+            resourceId: user.id,
+            ipAddress,
+          });
+        });
+
+        await emailProvider?.send(buildPasswordResetEmail(user.email, rawToken));
+      },
+
+      async resetPassword(rawToken: string, newPassword: string, ipAddress?: string) {
+        const tokenHash = hashRefreshToken(rawToken);
+        const res = await pool.query<{
+          id: string;
+          user_id: string;
+          expires_at: Date;
+          used_at: Date | null;
+          role: UserRole;
+          is_active: boolean;
+        }>(
+          `SELECT prt.id, prt.user_id, prt.expires_at, prt.used_at, u.role, u.is_active
+           FROM password_reset_tokens prt
+           JOIN users u ON u.id = prt.user_id
+           WHERE prt.token_hash = $1`,
+          [tokenHash],
+        );
+        const row = res.rows[0];
+        if (!row) {
+          throw new AppError(400, 'INVALID_RESET_TOKEN', 'Reset token is invalid');
+        }
+        if (row.used_at !== null) {
+          throw new AppError(400, 'RESET_TOKEN_USED', 'Reset token has already been used');
+        }
+        if (new Date(row.expires_at).getTime() <= Date.now()) {
+          throw new AppError(400, 'RESET_TOKEN_EXPIRED', 'Reset token has expired');
+        }
+        if (!row.is_active) {
+          throw new UnauthorizedError('Account is disabled', 'ACCOUNT_DISABLED');
+        }
+
+        const passwordHash = await hashPassword(newPassword);
+
+        await withTransaction(pool, async (client) => {
+          const upd = await client.query(
+            `UPDATE password_reset_tokens
+             SET used_at = now()
+             WHERE id = $1 AND used_at IS NULL`,
+            [row.id],
+          );
+          if (upd.rowCount !== 1) {
+            throw new AppError(400, 'RESET_TOKEN_USED', 'Reset token has already been used');
+          }
+
+          await client.query(
+            `UPDATE users SET password_hash = $1, updated_at = now() WHERE id = $2`,
+            [passwordHash, row.user_id],
+          );
+
+          // Security requirement: revoke ALL refresh tokens after password reset
+          await client.query(
+            `UPDATE refresh_tokens SET revoked_at = now()
+             WHERE user_id = $1 AND revoked_at IS NULL`,
+            [row.user_id],
+          );
+
+          await recordAuditLog(client, {
+            actorId: row.user_id,
+            actorRole: row.role,
+            action: 'AUTH_PASSWORD_RESET_COMPLETED',
+            resourceType: 'user',
+            resourceId: row.user_id,
+            ipAddress,
+          });
+        });
+
+        return { reset: true };
+      },
+    };
+  }

@@ -44,6 +44,16 @@ export function createErrorHandler(logger: Logger) {
           },
         });
       }
+      if (pgErr.code === '42501') {
+        return res.status(409).json({
+          error: {
+            code: 'IMMUTABLE_RECORD',
+            message: 'This record is immutable and cannot be modified.',
+            details: [],
+            requestId,
+          },
+        });
+      }
     }
 
     // SyntaxError from malformed JSON body

@@ -7,6 +7,7 @@ import {
   istDateToUtcBounds,
   timeStrToMinutes,
 } from '../lib/istTime.js';
+import { buildPaginationMeta, normalizePagination } from '../lib/pagination.js';
 import { hashPassword } from '../lib/password.js';
 import { generateRefreshToken, hashRefreshToken } from '../lib/tokens.js';
 import { recordAuditLog } from './audit.service.js';
@@ -139,30 +140,41 @@ export function createDoctorsService(pool: Pool) {
       };
     },
 
-    async adminListDoctors() {
+    async adminListDoctors(options: { page?: number; limit?: number } = {}) {
+      const { page, limit, offset } = normalizePagination(options.page, options.limit);
+      const countRes = await pool.query<{ total: string }>(
+        'SELECT count(*)::text AS total FROM doctor_profiles',
+      );
+      const total = Number(countRes.rows[0]?.total ?? 0);
+
       const res = await pool.query(
         `SELECT u.id, u.email, u.full_name, u.is_active, u.created_at,
                 d.specialty, d.qualifications, d.license_number, d.experience_years,
                 d.consultation_fee_inr, d.languages, d.bio, d.is_verified
          FROM doctor_profiles d
          JOIN users u ON u.id = d.user_id
-         ORDER BY u.created_at DESC`,
+         ORDER BY u.created_at DESC
+         LIMIT $1 OFFSET $2`,
+        [limit, offset],
       );
-      return res.rows.map((r) => ({
-        id: r.id,
-        email: r.email,
-        fullName: r.full_name,
-        isActive: r.is_active,
-        specialty: r.specialty,
-        qualifications: r.qualifications,
-        licenseNumber: r.license_number,
-        experienceYears: r.experience_years,
-        consultationFeeInr: r.consultation_fee_inr,
-        languages: r.languages,
-        bio: r.bio,
-        isVerified: r.is_verified,
-        createdAt: r.created_at,
-      }));
+      return {
+        doctors: res.rows.map((r) => ({
+          id: r.id,
+          email: r.email,
+          fullName: r.full_name,
+          isActive: r.is_active,
+          specialty: r.specialty,
+          qualifications: r.qualifications,
+          licenseNumber: r.license_number,
+          experienceYears: r.experience_years,
+          consultationFeeInr: r.consultation_fee_inr,
+          languages: r.languages,
+          bio: r.bio,
+          isVerified: r.is_verified,
+          createdAt: r.created_at,
+        })),
+        pagination: buildPaginationMeta(page, limit, total),
+      };
     },
 
     async adminSetDoctorVerified(
@@ -276,11 +288,15 @@ export function createDoctorsService(pool: Pool) {
         );
       }
 
-      const limit = filters.limit ?? 20;
-      const page = filters.page ?? 1;
-      const offset = (page - 1) * limit;
-
-      values.push(limit, offset);
+      const { page, limit, offset } = normalizePagination(filters.page, filters.limit, 20, 50);
+      const countRes = await pool.query<{ total: string }>(
+        `SELECT count(*)::text AS total
+         FROM doctor_profiles d
+         JOIN users u ON u.id = d.user_id
+         WHERE ${conditions.join(' AND ')}`,
+        values,
+      );
+      const total = Number(countRes.rows[0]?.total ?? 0);
 
       const res = await pool.query(
         `SELECT d.user_id AS id, u.full_name, u.avatar_url,
@@ -290,22 +306,25 @@ export function createDoctorsService(pool: Pool) {
          JOIN users u ON u.id = d.user_id
          WHERE ${conditions.join(' AND ')}
          ORDER BY d.experience_years DESC, u.full_name ASC
-         LIMIT $${values.length - 1} OFFSET $${values.length}`,
-        values,
+         LIMIT $${values.length + 1} OFFSET $${values.length + 2}`,
+        [...values, limit, offset],
       );
 
-      return res.rows.map((r) => ({
-        id: r.id,
-        fullName: r.full_name,
-        avatarUrl: r.avatar_url,
-        specialty: r.specialty,
-        qualifications: r.qualifications,
-        licenseNumber: r.license_number,
-        experienceYears: r.experience_years,
-        consultationFeeInr: r.consultation_fee_inr,
-        languages: r.languages,
-        bio: r.bio,
-      }));
+      return {
+        doctors: res.rows.map((r) => ({
+          id: r.id,
+          fullName: r.full_name,
+          avatarUrl: r.avatar_url,
+          specialty: r.specialty,
+          qualifications: r.qualifications,
+          licenseNumber: r.license_number,
+          experienceYears: r.experience_years,
+          consultationFeeInr: r.consultation_fee_inr,
+          languages: r.languages,
+          bio: r.bio,
+        })),
+        pagination: buildPaginationMeta(page, limit, total),
+      };
     },
 
     async getPublicDoctorById(doctorId: string) {

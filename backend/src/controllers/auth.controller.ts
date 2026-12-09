@@ -88,5 +88,50 @@ export function createAuthController(authService: ReturnType<typeof createAuthSe
         next(err);
       }
     },
+
+    async requestVerification(req: Request, res: Response, next: NextFunction) {
+      try {
+        await authService.requestEmailVerification(req.body.email, req.ip);
+        res.status(200).json({
+          message: 'If an unverified account exists for this email, a verification message has been sent.',
+        });
+      } catch (err) {
+        next(err);
+      }
+    },
+
+    async verifyEmail(req: Request, res: Response, next: NextFunction) {
+      try {
+        const result = await authService.verifyEmail(req.body.token, req.ip);
+        res.status(200).json(result);
+      } catch (err) {
+        next(err);
+      }
+    },
+
+    async forgotPassword(req: Request, res: Response, next: NextFunction) {
+      try {
+        await authService.requestPasswordReset(req.body.email, req.ip);
+        res.status(200).json({
+          message: 'If an active account exists for this email, password reset instructions have been sent.',
+        });
+      } catch (err) {
+        next(err);
+      }
+    },
+
+    async resetPassword(req: Request, res: Response, next: NextFunction) {
+      try {
+        const result = await authService.resetPassword(
+          req.body.token,
+          req.body.newPassword,
+          req.ip,
+        );
+        res.clearCookie(REFRESH_COOKIE_NAME, { ...cookieOptions, maxAge: 0 });
+        res.status(200).json(result);
+      } catch (err) {
+        next(err);
+      }
+    },
   };
 }

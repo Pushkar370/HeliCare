@@ -28,6 +28,19 @@ const acceptInviteSchema = z.object({
   password: z.string().min(8, 'Password must be at least 8 characters').max(128),
 });
 
+const emailOnlySchema = z.object({
+  email: z.string().email().max(254),
+});
+
+const tokenOnlySchema = z.object({
+  token: z.string().trim().min(16, 'Invalid token').max(256),
+});
+
+const resetPasswordSchema = z.object({
+  token: z.string().trim().min(16, 'Invalid reset token').max(256),
+  newPassword: z.string().min(8, 'Password must be at least 8 characters').max(128),
+});
+
 export function createAuthRoutes(
   controller: ReturnType<typeof createAuthController>,
   deps: {
@@ -57,6 +70,30 @@ export function createAuthRoutes(
     deps.loginRateLimiter,
     validate({ body: acceptInviteSchema }),
     controller.acceptInvite,
+  );
+  router.post(
+    '/request-verification',
+    deps.loginRateLimiter,
+    validate({ body: emailOnlySchema }),
+    controller.requestVerification,
+  );
+  router.post(
+    '/verify-email',
+    deps.loginRateLimiter,
+    validate({ body: tokenOnlySchema }),
+    controller.verifyEmail,
+  );
+  router.post(
+    '/forgot-password',
+    deps.loginRateLimiter,
+    validate({ body: emailOnlySchema }),
+    controller.forgotPassword,
+  );
+  router.post(
+    '/reset-password',
+    deps.loginRateLimiter,
+    validate({ body: resetPasswordSchema }),
+    controller.resetPassword,
   );
   router.get('/me', deps.requireAuth, controller.me);
 

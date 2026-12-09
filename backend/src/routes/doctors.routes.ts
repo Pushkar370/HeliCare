@@ -74,19 +74,27 @@ export function createDoctorsRoutes(
   deps: {
     requireAuth: RequestHandler;
     requireRole: (...roles: UserRole[]) => RequestHandler;
+    publicRateLimiter: RequestHandler;
   },
 ): Router {
   const router = Router();
 
-  // Public patient-safe discovery
-  router.get('/doctors', validate({ query: listDoctorsQuery }), controller.listPublic);
+  // Public patient-safe discovery (rate-limited)
+  router.get(
+    '/doctors',
+    deps.publicRateLimiter,
+    validate({ query: listDoctorsQuery }),
+    controller.listPublic,
+  );
   router.get(
     '/doctors/:doctorId',
+    deps.publicRateLimiter,
     validate({ params: uuidParam('doctorId') }),
     controller.getPublic,
   );
   router.get(
     '/doctors/:doctorId/slots',
+    deps.publicRateLimiter,
     validate({ params: uuidParam('doctorId'), query: slotsQuery }),
     controller.getSlots,
   );
@@ -139,6 +147,12 @@ export function createDoctorsRoutes(
     '/admin/doctors',
     deps.requireAuth,
     deps.requireRole('admin'),
+    validate({
+      query: z.object({
+        page: z.coerce.number().int().min(1).optional(),
+        limit: z.coerce.number().int().min(1).max(100).optional(),
+      }),
+    }),
     controller.adminListDoctors,
   );
   router.patch(

@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import path from 'node:path';
 import { z } from 'zod';
 
 const envSchema = z.object({
@@ -26,6 +27,20 @@ const envSchema = z.object({
   COOKIE_DOMAIN: z.string().optional(),
   LOGIN_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(900000),
   LOGIN_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(10),
+  PUBLIC_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60000),
+  PUBLIC_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(60),
+  STORAGE_PROVIDER: z.enum(['local', 's3']).default('local'),
+  UPLOAD_DIR: z.string().default(path.resolve(process.cwd(), '.uploads')),
+  FILE_SIGNING_SECRET: z
+    .string()
+    .min(16)
+    .default('dev-file-signing-secret-change-me'),
+  MAX_UPLOAD_BYTES: z.coerce.number().int().positive().default(5 * 1024 * 1024),
+  EMAIL_PROVIDER: z.enum(['console', 'file', 'resend']).default('console'),
+  ENABLE_REMINDER_WORKER: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
 });
 

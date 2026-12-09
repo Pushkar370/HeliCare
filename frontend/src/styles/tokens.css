@@ -1,0 +1,68 @@
+/*
+ * Heli Care Design Tokens — Swiss Clinical Editorial (Light v1)
+ * Structured semantically under :root / [data-theme="light"] so future dark
+ * mode overrides can be added under [data-theme="dark"] without refactoring.
+ */
+:root,
+[data-theme='light'] {
+  color-scheme: light;
+
+  /* Core Surfaces & Ground */
+  --bg-canvas: #F7F8F6;
+  --bg-surface: #FFFFFF;
+  --bg-subtle: #EEF1ED;
+  --bg-disabled: #EEF1ED;
+
+  /* Ink Hierarchy */
+  --ink-primary: #111C18;
+  --ink-secondary: #4A5952;
+  --ink-muted: #5A6B62;
+  --ink-disabled: #57675F;
+
+  /* Structural & Control Borders */
+  --border-hairline: #D7DFDA;
+  --border-control: #7A8A82;
+
+  /* Brand & Action Accents */
+  --brand-primary: #0F5C4D;
+  --brand-hover: #0B463A;
+  --brand-tint: #E6F0ED;
+  --brand-on: #FFFFFF;
+
+  --action-primary: #1B5E9E;
+  --action-hover: #144A7E;
+  --action-tint: #EBF3FB;
+  --action-on: #FFFFFF;
+
+  /* Clinical Status Semantics (WCAG AA+ Verified) */
+  --status-success: #116240;
+  --status-success-bg: #E7F5EE;
+  --status-warning: #92400E;
+  --status-warning-bg: #FEF3C7;
+  --status-danger: #B42318;
+  --status-danger-bg: #FEE4E2;
+
+  /* Landing Hero Obsidian Contrast Band (Direction 3 borrow for Phase 8 shader) */
+  --hero-bg: #0C141D;
+  --hero-surface: #131F2C;
+  --hero-border: #243547;
+  --hero-ink: #F4F7F6;
+  --hero-muted: #9FB2AC;
+  --hero-accent: #5EEAD4;
+
+  /* Radius Scale */
+  --radius-btn: 6px;
+  --radius-control: 8px;
+  --radius-card: 8px;
+  --radius-modal: 12px;
+
+  /* Layered Neutral Elevation */
+  --shadow-card: 0 1px 2px rgba(17, 28, 24, 0.04);
+  --shadow-elevated: 0 4px 14px rgba(17, 28, 24, 0.06), 0 1px 3px rgba(17, 28, 24, 0.04);
+  --shadow-modal: 0 20px 44px rgba(17, 28, 24, 0.16), 0 2px 8px rgba(17, 28, 24, 0.06);
+
+  /* Interaction Timing (CSS transitions only in Phase 1) */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --focus-ring: 0 0 0 3px rgba(27, 94, 158, 0.28);
+}

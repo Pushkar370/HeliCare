@@ -1,0 +1,24 @@
+# Dependencies & build outputs
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Local environment & database state
+.env
+.env.*
+!.env.example
+.local-pgdata/
+
+# Editor / OS
+.DS_Store
+Thumbs.db
+.vscode/
+
+# Agent skills, downloaded repos & planning docs (excluded per repo policy)
+.agents/
+.claude/
+.taste-skill/
+downloads/
+docs/
+SKILLS_REPORT.md

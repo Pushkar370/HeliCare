@@ -44,13 +44,15 @@ export function AdminOpsLayout({ items, activeId, onSelect, children }: AdminOps
               </span>
               <span>Heli Care</span>
             </Link>
-            <span className="hidden sm:inline-block rounded border border-white/20 px-2 py-0.5 font-mono text-[11px] text-[#B9C4BF]">
+            <span className="hidden sm:inline-block rounded border border-white/20 px-2 py-0.5 font-mono text-caption text-[#B9C4BF]">
               OPS CONSOLE
             </span>
           </div>
 
           <div className="flex items-center gap-3 sm:gap-4 text-caption text-[#B9C4BF] whitespace-nowrap">
-            <span className="hidden md:inline font-mono">SYNTHETIC MOCK DATA</span>
+            <span className="hidden md:inline-flex items-center rounded-full border border-white/20 bg-white/10 px-2.5 py-0.5 text-caption font-medium text-white">
+              Demo data
+            </span>
             <Link to="/patient" className="hover:text-white">Patient</Link>
             <Link to="/doctor" className="hover:text-white">Doctor</Link>
             <Link to="/design-system" className="hover:text-white">Design System</Link>

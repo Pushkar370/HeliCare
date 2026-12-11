@@ -25,12 +25,12 @@ export async function seedDatabase(pool: Pool): Promise<void> {
     await client.query(
       `INSERT INTO users (id, email, password_hash, role, full_name, email_verified_at)
        VALUES
-         ($1, 'ops.admin@clinic.example', $7, 'admin', 'Clinic Operations Admin (Mock)', now()),
+         ($1, 'ops.admin@clinic.example', $7, 'admin', 'Clinic Operations Admin', now()),
          ($2, 'dr.ananya@clinic.example', $7, 'doctor', 'Dr. Ananya Rao', now()),
          ($3, 'dr.rohan@clinic.example', $7, 'doctor', 'Dr. Rohan Kulkarni', now()),
          ($4, 'dr.kabir@clinic.example', $7, 'doctor', 'Dr. Kabir Sen', now()),
-         ($5, 'aarav.patel@patient.example', $7, 'patient', 'Aarav Patel (Mock)', now()),
-         ($6, 'nisha.verma@patient.example', $7, 'patient', 'Nisha Verma (Mock)', now())
+         ($5, 'aarav.patel@patient.example', $7, 'patient', 'Aarav Patel', now()),
+         ($6, 'nisha.verma@patient.example', $7, 'patient', 'Nisha Verma', now())
        ON CONFLICT (email) DO NOTHING`,
       [IDS.admin, IDS.doc1, IDS.doc2, IDS.doc3, IDS.patient1, IDS.patient2, demoPasswordHash],
     );
@@ -94,14 +94,14 @@ export async function seedDatabase(pool: Pool): Promise<void> {
       `INSERT INTO appointments
          (id, patient_id, doctor_id, slot_start, slot_end, mode, status, reason, idempotency_key)
        VALUES
-         ($1, $2, $3, '2026-12-02T05:30:00Z', '2026-12-02T06:00:00Z', 'video', 'completed', 'Preventive lipid profile check (synthetic)', 'seed-apt-1')
+         ($1, $2, $3, '2026-12-02T05:30:00Z', '2026-12-02T06:00:00Z', 'video', 'completed', 'Preventive lipid profile check', 'seed-apt-1')
        ON CONFLICT (id) DO NOTHING`,
       [IDS.apt1, IDS.patient1, IDS.doc2],
     );
 
     await client.query(
       `INSERT INTO prescriptions (id, appointment_id, patient_id, doctor_id, status, version, diagnosis, general_instructions)
-       VALUES ($1, $2, $3, $4, 'draft', 1, 'Borderline dyslipidemia (synthetic demo)', 'Sample dietary advice only.')
+       VALUES ($1, $2, $3, $4, 'draft', 1, 'Borderline dyslipidemia', 'Dietary and lifestyle guidance provided.')
        ON CONFLICT (id) DO NOTHING`,
       [IDS.rx1, IDS.apt1, IDS.patient1, IDS.doc2],
     );
@@ -113,7 +113,7 @@ export async function seedDatabase(pool: Pool): Promise<void> {
     if (rxItemsCount.rows[0]?.count === '0') {
       await client.query(
         `INSERT INTO prescription_items (prescription_id, medication_name, dosage, frequency, duration)
-         VALUES ($1, 'Omega-3 Fatty Acid Capsule (Sample)', '1000 mg', 'Once daily after dinner', '30 days')`,
+         VALUES ($1, 'Omega-3 Fatty Acid Capsule', '1000 mg', 'Once daily after dinner', '30 days')`,
         [IDS.rx1],
       );
     }
@@ -128,14 +128,14 @@ export async function seedDatabase(pool: Pool): Promise<void> {
 
     await client.query(
       `INSERT INTO medical_records (id, patient_id, doctor_id, appointment_id, record_type, title, diagnosis, clinical_notes, vitals)
-       VALUES ($1, $2, $3, $4, 'consultation_note', 'Preventive Cardiology Follow-Up (Mock)', 'Borderline dyslipidemia (synthetic)', 'Synthetic baseline note.', '{"bp":"118/76","hr":68,"temp_c":36.7}'::jsonb)
+       VALUES ($1, $2, $3, $4, 'consultation_note', 'Preventive Cardiology Follow-Up', 'Borderline dyslipidemia', 'Baseline cardiology consultation note.', '{"bp":"118/76","hr":68,"temp_c":36.7}'::jsonb)
        ON CONFLICT (id) DO NOTHING`,
       [IDS.rec1, IDS.patient1, IDS.doc2, IDS.apt1],
     );
 
     await client.query(
       `INSERT INTO notifications (id, user_id, type, title, body)
-       VALUES ($1, $2, 'prescription_issued', 'Sample prescription available', 'Synthetic demo prescription issued by Dr. Rohan Kulkarni.')
+       VALUES ($1, $2, 'prescription_issued', 'Prescription available', 'Issued by Dr. Rohan Kulkarni.')
        ON CONFLICT (id) DO NOTHING`,
       [IDS.notif1, IDS.patient1],
     );

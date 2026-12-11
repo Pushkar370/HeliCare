@@ -1,8 +1,12 @@
 import { NextFunction, Request, Response } from 'express';
+import { AppEnv } from '../config/env.js';
 import { createDoctorsService } from '../services/doctors.service.js';
 import { utcToIstParts } from '../lib/istTime.js';
 
-export function createDoctorsController(service: ReturnType<typeof createDoctorsService>) {
+export function createDoctorsController(
+  service: ReturnType<typeof createDoctorsService>,
+  env?: Pick<AppEnv, 'NODE_ENV' | 'ALLOW_DEV_INVITE_TOKEN_RESPONSE'>,
+) {
   return {
     async listPublic(req: Request, res: Response, next: NextFunction) {
       try {
@@ -91,7 +95,16 @@ export function createDoctorsController(service: ReturnType<typeof createDoctors
     async adminCreateDoctor(req: Request, res: Response, next: NextFunction) {
       try {
         const result = await service.adminCreateDoctorWithInvite(req.user!.id, req.body, req.ip);
-        res.status(201).json(result);
+        const includeDevToken =
+          Boolean(env) &&
+          env!.NODE_ENV !== 'production' &&
+          env!.ALLOW_DEV_INVITE_TOKEN_RESPONSE === true;
+
+        res.status(201).json({
+          doctor: result.doctor,
+          expiresAt: result.expiresAt,
+          ...(includeDevToken ? { inviteToken: result.inviteToken } : {}),
+        });
       } catch (err) {
         next(err);
       }

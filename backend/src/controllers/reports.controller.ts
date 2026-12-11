@@ -28,6 +28,23 @@ export function createReportsController(service: ReturnType<typeof createReports
       }
     },
 
+    async listForPatient(req: Request, res: Response, next: NextFunction) {
+      try {
+        const q = req.query as Record<string, unknown>;
+        const result = await service.listForPatient(
+          req.user!.id,
+          {
+            page: typeof q.page === 'number' ? q.page : undefined,
+            limit: typeof q.limit === 'number' ? q.limit : undefined,
+          },
+          req.ip,
+        );
+        res.status(200).json(result);
+      } catch (err) {
+        next(err);
+      }
+    },
+
     async issueSignedDownloadUrl(req: Request, res: Response, next: NextFunction) {
       try {
         const result = await service.issueSignedDownloadUrl(

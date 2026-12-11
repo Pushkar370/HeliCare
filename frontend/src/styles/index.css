@@ -96,3 +96,27 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Print stylesheet for prescriptions */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 16mm;
+  }
+  body {
+    background: #FFFFFF !important;
+    color: #000000 !important;
+  }
+  .no-print,
+  header,
+  nav {
+    display: none !important;
+  }
+  .print-sheet {
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    max-width: 100% !important;
+  }
+}

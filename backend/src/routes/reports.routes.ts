@@ -50,6 +50,19 @@ export function createReportsRoutes(
     });
   };
 
+  router.get(
+    '/patient/reports',
+    deps.requireAuth,
+    deps.requireRole('patient'),
+    validate({
+      query: z.object({
+        page: z.coerce.number().int().min(1).optional(),
+        limit: z.coerce.number().int().min(1).max(100).optional(),
+      }),
+    }),
+    controller.listForPatient,
+  );
+
   router.post(
     '/reports/upload',
     deps.requireAuth,

@@ -409,7 +409,7 @@ describe('Phase 3B & 3A-Fixes: Prescriptions, records, uploads, notifications, r
     expect(tooBig.body.error.code).toBe('FILE_TOO_LARGE');
 
     // Valid PDF upload
-    const validPdf = Buffer.from('%PDF-1.4\n1 0 obj\n<< /Title (Synthetic Lab Report) >>\n%%EOF\n');
+    const validPdf = Buffer.from('%PDF-1.4\n1 0 obj\n<< /Title (Lab Report) >>\n%%EOF\n');
     const upRes = await request(app)
       .post('/api/reports/upload')
       .set('Authorization', `Bearer ${patient1Token}`)
@@ -708,5 +708,143 @@ describe('Phase 3B & 3A-Fixes: Prescriptions, records, uploads, notifications, r
       const res = await req;
       expect(res.status, `${row.method.toUpperCase()} ${row.path}`).toBe(row.expected);
     }
+  });
+
+  it('enforces verified-email booking gate, hides inviteToken by default, lists patient reports, and denies clinical history on merely booked appointments', async () => {
+    // 1. Admin doctor creation omits inviteToken by default and in production
+    const noTokenRes = await request(app)
+      .post('/api/admin/doctors')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        email: 'dr.hidden@clinic.example',
+        fullName: 'Dr. Kavita Nair',
+        specialty: 'Pediatrics',
+        qualifications: 'MBBS, MD',
+        licenseNumber: 'SYN-PED-9012',
+        experienceYears: 6,
+        consultationFeeInr: 700,
+      });
+    expect(noTokenRes.status).toBe(201);
+    expect(noTokenRes.body.inviteToken).toBeUndefined();
+
+    const prodApp = createApp(
+      ctx.pool,
+      { ...ctx.env, NODE_ENV: 'production', ALLOW_DEV_INVITE_TOKEN_RESPONSE: true },
+      { emailProvider, storageProvider },
+    );
+    const prodNoTokenRes = await request(prodApp)
+      .post('/api/admin/doctors')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        email: 'dr.prod.hidden@clinic.example',
+        fullName: 'Dr. Vivek Joshi',
+        specialty: 'Orthopedics',
+        qualifications: 'MBBS, MS',
+        licenseNumber: 'SYN-ORT-9013',
+        experienceYears: 9,
+        consultationFeeInr: 950,
+      });
+    expect(prodNoTokenRes.status).toBe(201);
+    expect(prodNoTokenRes.body.inviteToken).toBeUndefined();
+
+    // 2. Patient 1 lists own uploaded reports via GET /api/patient/reports
+    const myReportsRes = await request(app)
+      .get('/api/patient/reports?page=1&limit=10')
+      .set('Authorization', `Bearer ${patient1Token}`);
+    expect(myReportsRes.status).toBe(200);
+    expect(myReportsRes.body.reports.length).toBeGreaterThanOrEqual(1);
+    expect(myReportsRes.body.pagination.total).toBeGreaterThanOrEqual(1);
+
+    // 3. Unverified registered patient is blocked from booking (403 EMAIL_NOT_VERIFIED) until verified
+    const beforeRegEmailCount = emailProvider.sent.length;
+    const unverifiedReg = await request(app).post('/api/auth/register').send({
+      email: 'unverified.booker@patient.example',
+      password: 'VerifyFirst!2026',
+      fullName: 'Meera Joshi',
+      dateOfBirth: '1994-06-21',
+      acceptDataProcessing: true,
+      acceptTelehealthTerms: true,
+    });
+    expect(unverifiedReg.status).toBe(201);
+    expect(unverifiedReg.body.user.emailVerified).toBe(false);
+    const unverifiedToken = unverifiedReg.body.accessToken as string;
+
+    const futureDate = new Date(Date.now() + 8 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const slotsRes = await request(app).get(`/api/doctors/${doctor1Id}/slots?date=${futureDate}&days=7`);
+    const openDays = (
+      slotsRes.body.days as Array<{ slots: Array<{ slotStart: string; slotEnd: string }> }>
+    ).filter((d) => d.slots.length >= 2);
+    const slotA = openDays[0].slots[0];
+    const slotB = openDays[0].slots[1];
+
+    const blockedBook = await request(app)
+      .post('/api/appointments')
+      .set('Authorization', `Bearer ${unverifiedToken}`)
+      .send({
+        doctorId: doctor1Id,
+        slotStart: slotA.slotStart,
+        slotEnd: slotA.slotEnd,
+        mode: 'video',
+        reason: 'Should fail until verified',
+      });
+    expect(blockedBook.status).toBe(403);
+    expect(blockedBook.body.error.code).toBe('EMAIL_NOT_VERIFIED');
+
+    // Verify email using token sent at registration, then booking succeeds (201)
+    const verifEmail = emailProvider.sent[beforeRegEmailCount];
+    const verifToken = verifEmail.text.split(': ').pop()!.trim();
+    const verifyRes = await request(app)
+      .post('/api/auth/verify-email')
+      .send({ token: verifToken });
+    expect(verifyRes.status).toBe(200);
+
+    const allowedBook = await request(app)
+      .post('/api/appointments')
+      .set('Authorization', `Bearer ${unverifiedToken}`)
+      .send({
+        doctorId: doctor1Id,
+        slotStart: slotA.slotStart,
+        slotEnd: slotA.slotEnd,
+        mode: 'video',
+        reason: 'Allowed after verification',
+      });
+    expect(allowedBook.status).toBe(201);
+
+    // 4. Merely booked appointment gives Doctor1 ZERO access to Patient1 history until confirmed
+    const p1BookDoc1 = await request(app)
+      .post('/api/appointments')
+      .set('Authorization', `Bearer ${patient1Token}`)
+      .send({
+        doctorId: doctor1Id,
+        slotStart: slotB.slotStart,
+        slotEnd: slotB.slotEnd,
+        mode: 'video',
+        reason: 'Booked status access check',
+      });
+    expect(p1BookDoc1.status).toBe(201);
+    const doc1Pat1AptId = p1BookDoc1.body.appointment.id as string;
+
+    const bookedRecordsDenied = await request(app)
+      .get(`/api/doctor/patients/${patient1Id}/records`)
+      .set('Authorization', `Bearer ${doctor1Token}`);
+    expect(bookedRecordsDenied.status).toBe(403);
+
+    const bookedSummaryDenied = await request(app)
+      .get(`/api/patients/${patient1Id}/summary`)
+      .set('Authorization', `Bearer ${doctor1Token}`);
+    expect(bookedSummaryDenied.status).toBe(403);
+
+    // Once Doctor1 confirms the appointment, Doctor1 gets full clinical history access (and read is audited)
+    const confirmDoc1 = await request(app)
+      .patch(`/api/doctor/appointments/${doc1Pat1AptId}/status`)
+      .set('Authorization', `Bearer ${doctor1Token}`)
+      .send({ status: 'confirmed' });
+    expect(confirmDoc1.status).toBe(200);
+
+    const confirmedRecordsAllowed = await request(app)
+      .get(`/api/doctor/patients/${patient1Id}/records`)
+      .set('Authorization', `Bearer ${doctor1Token}`);
+    expect(confirmedRecordsAllowed.status).toBe(200);
+    expect(confirmedRecordsAllowed.body.records.length).toBeGreaterThanOrEqual(1);
   });
 });

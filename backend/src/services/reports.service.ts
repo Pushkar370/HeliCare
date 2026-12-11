@@ -2,6 +2,7 @@ import { Pool } from 'pg';
 import { AppEnv } from '../config/env.js';
 import { withTransaction } from '../db/pool.js';
 import { AppError, ForbiddenError, NotFoundError, UnauthorizedError } from '../lib/errors.js';
+import { buildPaginationMeta, normalizePagination } from '../lib/pagination.js';
 import {
   buildRandomStorageKey,
   signReportDownloadToken,
@@ -55,7 +56,8 @@ export function createReportsService(pool: Pool, storage: StorageProvider, env: 
         const rel = await pool.query<{ exists: boolean }>(
           `SELECT EXISTS(
              SELECT 1 FROM appointments
-             WHERE doctor_id = $1 AND patient_id = $2 AND status <> 'cancelled'
+             WHERE doctor_id = $1 AND patient_id = $2
+               AND status IN ('confirmed', 'in_progress', 'completed')
            ) AS exists`,
           [actor.id, input.patientId],
         );
@@ -74,6 +76,7 @@ export function createReportsService(pool: Pool, storage: StorageProvider, env: 
           const ins = await client.query<{
             id: string;
             patient_id: string;
+            original_name: string;
             mime_type: string;
             size_bytes: number;
             created_at: Date;
@@ -82,7 +85,7 @@ export function createReportsService(pool: Pool, storage: StorageProvider, env: 
                (patient_id, uploaded_by, appointment_id, original_name, mime_type, size_bytes,
                 storage_provider, storage_key)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-             RETURNING id, patient_id, mime_type, size_bytes, created_at`,
+             RETURNING id, patient_id, original_name, mime_type, size_bytes, created_at`,
             [
               targetPatientId,
               actor.id,
@@ -109,6 +112,7 @@ export function createReportsService(pool: Pool, storage: StorageProvider, env: 
           return {
             id: row.id,
             patientId: row.patient_id,
+            originalName: row.original_name,
             mimeType: row.mime_type,
             sizeBytes: row.size_bytes,
             createdAt: row.created_at.toISOString(),
@@ -118,6 +122,59 @@ export function createReportsService(pool: Pool, storage: StorageProvider, env: 
         await storage.deleteObject(storageKey).catch(() => {});
         throw err;
       }
+    },
+
+    async listForPatient(
+      patientId: string,
+      options: { page?: number; limit?: number } = {},
+      ipAddress?: string,
+    ) {
+      const { page, limit, offset } = normalizePagination(options.page, options.limit);
+      const countRes = await pool.query<{ total: string }>(
+        'SELECT count(*)::text AS total FROM medical_reports WHERE patient_id = $1',
+        [patientId],
+      );
+      const total = Number(countRes.rows[0]?.total ?? 0);
+
+      const res = await pool.query<{
+        id: string;
+        patient_id: string;
+        appointment_id: string | null;
+        original_name: string;
+        mime_type: string;
+        size_bytes: number;
+        created_at: Date;
+      }>(
+        `SELECT id, patient_id, appointment_id, original_name, mime_type, size_bytes, created_at
+         FROM medical_reports
+         WHERE patient_id = $1
+         ORDER BY created_at DESC
+         LIMIT $2 OFFSET $3`,
+        [patientId, limit, offset],
+      );
+
+      await recordAuditLog(pool, {
+        actorId: patientId,
+        actorRole: 'patient',
+        action: 'REPORT_LIST_READ',
+        resourceType: 'medical_report',
+        resourceId: patientId,
+        ipAddress,
+        metadata: { count: res.rows.length },
+      });
+
+      return {
+        reports: res.rows.map((r) => ({
+          id: r.id,
+          patientId: r.patient_id,
+          appointmentId: r.appointment_id,
+          originalName: r.original_name,
+          mimeType: r.mime_type,
+          sizeBytes: r.size_bytes,
+          createdAt: r.created_at.toISOString(),
+        })),
+        pagination: buildPaginationMeta(page, limit, total),
+      };
     },
 
     async issueSignedDownloadUrl(
@@ -141,12 +198,13 @@ export function createReportsService(pool: Pool, storage: StorageProvider, env: 
         const rel = await pool.query<{ exists: boolean }>(
           `SELECT EXISTS(
              SELECT 1 FROM appointments
-             WHERE doctor_id = $1 AND patient_id = $2 AND status <> 'cancelled'
+             WHERE doctor_id = $1 AND patient_id = $2
+               AND status IN ('confirmed', 'in_progress', 'completed')
            ) AS exists`,
           [actor.id, report.patient_id],
         );
         if (!rel.rows[0]?.exists) {
-          throw new ForbiddenError('Doctor does not have an appointment with this patient');
+          throw new ForbiddenError('Doctor does not have a confirmed or active appointment with this patient');
         }
       }
 

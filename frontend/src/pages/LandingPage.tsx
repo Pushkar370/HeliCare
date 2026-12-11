@@ -39,14 +39,14 @@ export function LandingPage() {
             </nav>
 
             <div className="hidden md:flex items-center gap-3">
-              <Link to="/patient">
+              <Link to="/login">
                 <Button variant="secondary" size="sm" className="bg-hero-surface text-hero-ink border-hero-border hover:bg-hero-border/50">
-                  Patient Portal
+                  Sign in
                 </Button>
               </Link>
-              <Link to="/doctor">
+              <Link to="/register">
                 <Button variant="primary" size="sm">
-                  Clinician Demo
+                  Book a Visit
                 </Button>
               </Link>
             </div>
@@ -70,9 +70,9 @@ export function LandingPage() {
                 <Link to="/design-system" className="py-1 hover:text-hero-ink">Design System</Link>
               </div>
               <div className="flex flex-wrap gap-2 pt-2">
-                <Link to="/patient"><Button size="sm" variant="secondary">Patient Portal</Button></Link>
-                <Link to="/doctor"><Button size="sm" variant="primary">Doctor Workbench</Button></Link>
-                <Link to="/admin"><Button size="sm" variant="pine">Admin Ops</Button></Link>
+                <Link to="/login"><Button size="sm" variant="secondary">Sign in</Button></Link>
+                <Link to="/register"><Button size="sm" variant="primary">Register</Button></Link>
+                <Link to="/patient"><Button size="sm" variant="pine">Patient Portal</Button></Link>
               </div>
             </div>
           )}
@@ -139,7 +139,7 @@ export function LandingPage() {
               <div className="rounded-modal border border-hero-border bg-hero-surface p-5 shadow-modal space-y-4">
                 <div className="flex items-center justify-between border-b border-hero-border pb-3">
                   <div>
-                    <p className="text-caption text-hero-muted">Upcoming Video Consultation (Sample)</p>
+                    <p className="text-caption text-hero-muted">Upcoming Video Consultation</p>
                     <p className="mt-0.5 text-body-md font-semibold text-hero-ink">Dr. Ananya Rao • General Medicine</p>
                   </div>
                   <span className="rounded-full bg-[#0F5C4D] px-2.5 py-0.5 text-caption font-medium text-white">

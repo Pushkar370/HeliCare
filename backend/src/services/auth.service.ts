@@ -40,6 +40,7 @@ export interface AuthResult {
     email: string;
     fullName: string;
     role: UserRole;
+    emailVerified: boolean;
   };
 }
 
@@ -62,6 +63,8 @@ export function createAuthService(
       const passwordHash = await hashPassword(input.password);
       const rawRefresh = generateRefreshToken();
       const refreshHash = hashRefreshToken(rawRefresh);
+      const rawVerifToken = generateRefreshToken();
+      const verifHash = hashRefreshToken(rawVerifToken);
       const familyId = crypto.randomUUID();
 
       const user = await withTransaction(pool, async (client) => {
@@ -93,6 +96,12 @@ export function createAuthService(
         );
 
         await client.query(
+          `INSERT INTO email_verification_tokens (user_id, token_hash, expires_at)
+           VALUES ($1, $2, $3)`,
+          [created.id, verifHash, new Date(Date.now() + 24 * 60 * 60 * 1000)],
+        );
+
+        await client.query(
           `INSERT INTO refresh_tokens (user_id, family_id, token_hash, expires_at)
            VALUES ($1, $2, $3, $4)`,
           [created.id, familyId, refreshHash, refreshExpiryDate()],
@@ -120,6 +129,8 @@ export function createAuthService(
         return created;
       });
 
+      await emailProvider?.send(buildEmailVerificationEmail(user.email, rawVerifToken));
+
       const accessToken = signAccessToken(
         { sub: user.id, role: user.role },
         env.JWT_ACCESS_SECRET,
@@ -134,6 +145,7 @@ export function createAuthService(
           email: user.email,
           fullName: user.full_name,
           role: user.role,
+          emailVerified: false,
         },
       };
     },
@@ -147,8 +159,9 @@ export function createAuthService(
         full_name: string;
         role: UserRole;
         is_active: boolean;
+        email_verified_at: Date | null;
       }>(
-        `SELECT id, email, password_hash, full_name, role, is_active
+        `SELECT id, email, password_hash, full_name, role, is_active, email_verified_at
          FROM users WHERE email = $1`,
         [normalizedEmail],
       );
@@ -203,6 +216,7 @@ export function createAuthService(
           email: user.email,
           fullName: user.full_name,
           role: user.role,
+          emailVerified: user.email_verified_at !== null,
         },
       };
     },
@@ -223,9 +237,10 @@ export function createAuthService(
         full_name: string;
         role: UserRole;
         is_active: boolean;
+        email_verified_at: Date | null;
       }>(
         `SELECT rt.id, rt.user_id, rt.family_id, rt.expires_at, rt.revoked_at,
-                u.email, u.full_name, u.role, u.is_active
+                u.email, u.full_name, u.role, u.is_active, u.email_verified_at
          FROM refresh_tokens rt
          JOIN users u ON u.id = rt.user_id
          WHERE rt.token_hash = $1`,
@@ -296,6 +311,7 @@ export function createAuthService(
           email: row.email,
           fullName: row.full_name,
           role: row.role,
+          emailVerified: row.email_verified_at !== null,
         },
       };
     },
@@ -330,9 +346,10 @@ export function createAuthService(
         full_name: string;
         role: UserRole;
         is_active: boolean;
+        email_verified_at: Date | null;
         created_at: Date;
       }>(
-        'SELECT id, email, full_name, role, is_active, created_at FROM users WHERE id = $1',
+        'SELECT id, email, full_name, role, is_active, email_verified_at, created_at FROM users WHERE id = $1',
         [userId],
       );
       const user = userRes.rows[0];
@@ -356,6 +373,7 @@ export function createAuthService(
         email: user.email,
         fullName: user.full_name,
         role: user.role,
+        emailVerified: user.email_verified_at !== null,
         createdAt: user.created_at,
         consents: consentsRes.rows,
       };

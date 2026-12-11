@@ -135,7 +135,8 @@ export function createAccessService(pool: Pool) {
         const rel = await pool.query<{ exists: boolean }>(
           `SELECT EXISTS(
              SELECT 1 FROM appointments
-             WHERE doctor_id = $1 AND patient_id = $2 AND status <> 'cancelled'
+             WHERE doctor_id = $1 AND patient_id = $2
+               AND status IN ('confirmed', 'in_progress', 'completed')
            ) AS exists`,
           [actor.id, targetPatientId],
         );

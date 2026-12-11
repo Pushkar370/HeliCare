@@ -26,7 +26,42 @@ import {
 import { BrandMark } from '../components/layouts/BrandMark';
 import { getContrastRatio, PALETTE_CONTRAST_AUDIT } from '../lib/contrast';
 import { formatDateAndTimeRange } from '../lib/formatDate';
-import { MOCK_APPOINTMENTS, MockAppointment } from '../data/mockData';
+
+interface ShowcaseAppointment {
+  id: string;
+  patientName: string;
+  doctorName: string;
+  date: string;
+  timeRange: string;
+  status: 'scheduled' | 'in_progress' | 'completed' | 'cancelled';
+}
+
+const SHOWCASE_APPOINTMENTS: ShowcaseAppointment[] = [
+  {
+    id: 'apt-101',
+    patientName: 'Aarav Patel',
+    doctorName: 'Dr. Ananya Rao',
+    date: '2026-12-09',
+    timeRange: '16:00 – 16:30',
+    status: 'scheduled',
+  },
+  {
+    id: 'apt-102',
+    patientName: 'Nisha Verma',
+    doctorName: 'Dr. Ananya Rao',
+    date: '2026-12-09',
+    timeRange: '16:30 – 17:00',
+    status: 'in_progress',
+  },
+  {
+    id: 'apt-098',
+    patientName: 'Aarav Patel',
+    doctorName: 'Dr. Rohan Kulkarni',
+    date: '2026-12-02',
+    timeRange: '11:00 – 11:30',
+    status: 'completed',
+  },
+];
 
 const SAMPLE_SLOTS = [
   { id: '09:30', label: '9:30 AM', available: true },
@@ -111,7 +146,7 @@ export function DesignSystemPage() {
                 />
                 <p className="mt-2 text-body-sm font-semibold text-ink-primary">{s.name}</p>
                 <p className="font-mono text-caption text-ink-secondary">{s.hex}</p>
-                <p className="font-mono text-[11px] text-ink-muted">{s.token}</p>
+                <p className="font-mono text-caption text-ink-muted">{s.token}</p>
               </div>
             ))}
           </div>
@@ -501,9 +536,9 @@ export function DesignSystemPage() {
           </Card>
 
           <div className="space-y-4">
-            <Table<MockAppointment>
+            <Table<ShowcaseAppointment>
               caption="Sample appointment table showing sorting and status pills"
-              data={MOCK_APPOINTMENTS}
+              data={SHOWCASE_APPOINTMENTS}
               rowKey={(r) => r.id}
               onRowClick={(r) => pushToast({ tone: 'info', title: `Selected ${r.patientName}`, description: r.timeRange })}
               columns={[
@@ -519,7 +554,7 @@ export function DesignSystemPage() {
                 },
                 {
                   key: 'patient',
-                  header: 'Patient (Mock)',
+                  header: 'Patient',
                   sortable: true,
                   sortValue: (r) => r.patientName,
                   render: (r) => <span className="font-medium">{r.patientName}</span>,
@@ -550,7 +585,7 @@ export function DesignSystemPage() {
                 },
               ]}
             />
-            <Table<MockAppointment>
+            <Table<ShowcaseAppointment>
               caption="Loading skeleton table example"
               data={[]}
               rowKey={(r) => r.id}
@@ -622,7 +657,7 @@ export function DesignSystemPage() {
                 window.setTimeout(() => {
                   setModalLoading(false);
                   setModalOpen(false);
-                  pushToast({ tone: 'success', title: 'Booked (Mock)' });
+                  pushToast({ tone: 'success', title: 'Appointment booked' });
                 }, 600);
               }}
             >

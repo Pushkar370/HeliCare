@@ -45,7 +45,7 @@ export function SidebarRailLayout({
             </span>
             <span className="font-semibold tracking-tight text-white">Heli Care</span>
           </Link>
-          <span className="rounded bg-white/15 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-white">
+          <span className="rounded bg-white/15 px-1.5 py-0.5 font-mono text-caption uppercase tracking-wider text-white">
             MD
           </span>
         </div>
@@ -53,7 +53,7 @@ export function SidebarRailLayout({
         <div className="px-4 py-4 border-b border-white/15">
           <p className="text-body-sm font-semibold text-white">{clinicianName}</p>
           <p className="text-caption text-[#CBE3DC]">{specialty}</p>
-          <div className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] text-[#E6F0ED]">
+          <div className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-0.5 text-caption text-[#E6F0ED]">
             <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Verified Clinician</span>
           </div>
@@ -82,7 +82,7 @@ export function SidebarRailLayout({
                 {item.badge && (
                   <span
                     className={cn(
-                      'rounded-full px-1.5 py-0.5 font-mono text-[11px]',
+                      'rounded-full px-1.5 py-0.5 font-mono text-caption',
                       active ? 'bg-brand-tint text-brand' : 'bg-white/15 text-white',
                     )}
                   >

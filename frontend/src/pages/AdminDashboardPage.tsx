@@ -17,15 +17,51 @@ import {
   Table,
   useToast,
 } from '../components/ui';
-import {
-  MOCK_APPOINTMENTS,
-  MOCK_AUDIT_LOGS,
-  MOCK_DOCTORS,
-  MockAppointment,
-  MockAuditEntry,
-  MockDoctor,
-} from '../data/mockData';
 import { formatDateAndTimeRange } from '../lib/formatDate';
+
+interface AdminDoctorRow {
+  id: string;
+  name: string;
+  specialty: string;
+  licenseNumber: string;
+  verified: boolean;
+}
+
+interface AdminAppointmentRow {
+  id: string;
+  date: string;
+  timeRange: string;
+  patientName: string;
+  doctorName: string;
+  mode: string;
+  status: string;
+}
+
+interface AdminAuditRow {
+  id: string;
+  timestamp: string;
+  actor: string;
+  role: string;
+  action: string;
+  resource: string;
+}
+
+const ADMIN_DOCTORS_PREVIEW: AdminDoctorRow[] = [
+  { id: 'doc-1', name: 'Dr. Ananya Rao', specialty: 'General Medicine', licenseNumber: 'SYN-MED-4082', verified: true },
+  { id: 'doc-2', name: 'Dr. Rohan Kulkarni', specialty: 'Cardiology', licenseNumber: 'SYN-CRD-2190', verified: true },
+  { id: 'doc-4', name: 'Dr. Kabir Sen', specialty: 'Pediatrics', licenseNumber: 'SYN-PED-9045', verified: false },
+];
+
+const ADMIN_APPOINTMENTS_PREVIEW: AdminAppointmentRow[] = [
+  { id: 'apt-101', date: '2026-12-09', timeRange: '16:00 – 16:30', patientName: 'Aarav Patel', doctorName: 'Dr. Ananya Rao', mode: 'video', status: 'scheduled' },
+  { id: 'apt-102', date: '2026-12-09', timeRange: '16:30 – 17:00', patientName: 'Nisha Verma', doctorName: 'Dr. Ananya Rao', mode: 'in_clinic', status: 'in_progress' },
+  { id: 'apt-098', date: '2026-12-02', timeRange: '11:00 – 11:30', patientName: 'Aarav Patel', doctorName: 'Dr. Rohan Kulkarni', mode: 'video', status: 'completed' },
+];
+
+const ADMIN_AUDIT_PREVIEW: AdminAuditRow[] = [
+  { id: 'aud-901', timestamp: '2026-12-09 14:48:12', actor: 'dr.ananya@clinic.example', role: 'doctor', action: 'RECORD_VIEWED', resource: 'patient:PAT-0421' },
+  { id: 'aud-902', timestamp: '2026-12-09 14:39:05', actor: 'aarav.patel@patient.example', role: 'patient', action: 'APPOINTMENT_CREATED', resource: 'apt:apt-101' },
+];
 
 const SPECIALTY_VOLUME = [
   { label: 'General Medicine', count: 142, pct: 82 },
@@ -37,15 +73,15 @@ const SPECIALTY_VOLUME = [
 export function AdminDashboardPage() {
   const { pushToast } = useToast();
   const [section, setSection] = useState('analytics');
-  const [doctors, setDoctors] = useState<MockDoctor[]>(MOCK_DOCTORS);
+  const [doctors, setDoctors] = useState<AdminDoctorRow[]>(ADMIN_DOCTORS_PREVIEW);
 
-  const toggleVerify = (doc: MockDoctor) => {
+  const toggleVerify = (doc: AdminDoctorRow) => {
     setDoctors((prev) =>
       prev.map((d) => (d.id === doc.id ? { ...d, verified: !d.verified } : d)),
     );
     pushToast({
       tone: doc.verified ? 'warning' : 'success',
-      title: doc.verified ? `Suspended ${doc.name} (Mock)` : `Verified ${doc.name} (Mock)`,
+      title: doc.verified ? `Suspended ${doc.name}` : `Verified ${doc.name}`,
       description: `Audit event logged for ${doc.licenseNumber}.`,
     });
   };
@@ -71,10 +107,10 @@ export function AdminDashboardPage() {
               Clinic Operations Console
             </h1>
             <p className="text-body-sm text-ink-secondary">
-              Dense operational telemetry, practitioner credential approvals, and immutable access logs (mock).
+              Dense operational telemetry, practitioner credential approvals, and immutable access logs.
             </p>
           </div>
-          <Badge tone="neutral">30-Day Synthetic Window</Badge>
+          <Badge tone="neutral">Demo data</Badge>
         </div>
 
         {/* Dense 4-Metric KPI Strip */}
@@ -132,7 +168,7 @@ export function AdminDashboardPage() {
               <h2 className="text-title-md font-semibold text-ink-primary">
                 Doctor Credential Queue
               </h2>
-              <Table<MockDoctor>
+              <Table<AdminDoctorRow>
                 dense
                 caption="Doctor verification queue"
                 data={doctors}
@@ -185,10 +221,10 @@ export function AdminDashboardPage() {
             <h2 className="text-title-md font-semibold text-ink-primary">
               Clinic-Wide Appointments Monitor
             </h2>
-            <Table<MockAppointment>
+            <Table<AdminAppointmentRow>
               dense
               caption="Clinic-wide appointments monitor"
-              data={MOCK_APPOINTMENTS}
+              data={ADMIN_APPOINTMENTS_PREVIEW}
               rowKey={(a) => a.id}
               columns={[
                 {
@@ -227,10 +263,10 @@ export function AdminDashboardPage() {
             <h2 className="text-title-md font-semibold text-ink-primary">
               Immutable Audit Log Stream
             </h2>
-            <Table<MockAuditEntry>
+            <Table<AdminAuditRow>
               dense
               caption="Audit log entries"
-              data={MOCK_AUDIT_LOGS}
+              data={ADMIN_AUDIT_PREVIEW}
               rowKey={(e) => e.id}
               columns={[
                 {

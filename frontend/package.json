@@ -13,10 +13,14 @@
     "@fontsource/instrument-serif": "^5.2.6",
     "@fontsource/jetbrains-mono": "^5.2.6",
     "@fontsource/plus-jakarta-sans": "^5.2.6",
+    "@hookform/resolvers": "^7.0.12",
+    "@tanstack/react-query": "^5.108.7",
     "lucide-react": "^0.511.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "react-router-dom": "^7.5.0"
+    "react-hook-form": "^7.93.0",
+    "react-router-dom": "^7.5.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/react": "^19.0.10",

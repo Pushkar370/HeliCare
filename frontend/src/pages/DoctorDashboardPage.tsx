@@ -21,8 +21,57 @@ import {
   Textarea,
   useToast,
 } from '../components/ui';
-import { MOCK_APPOINTMENTS, MOCK_RECORDS } from '../data/mockData';
 import { formatDateAndTimeRange, formatFriendlyDate } from '../lib/formatDate';
+
+const DOCTOR_QUEUE_PREVIEW = [
+  {
+    id: 'apt-101',
+    patientName: 'Aarav Patel',
+    patientCode: 'PAT-0421',
+    date: '2026-12-09',
+    timeRange: '16:00 – 16:30',
+    mode: 'video' as const,
+    status: 'scheduled' as const,
+    reason: 'Persistent seasonal cough & mild fever for 3 days',
+  },
+  {
+    id: 'apt-102',
+    patientName: 'Nisha Verma',
+    patientCode: 'PAT-0819',
+    date: '2026-12-09',
+    timeRange: '16:30 – 17:00',
+    mode: 'in_clinic' as const,
+    status: 'in_progress' as const,
+    reason: 'Follow-up blood pressure review',
+  },
+  {
+    id: 'apt-103',
+    patientName: 'Devika Nair',
+    patientCode: 'PAT-0334',
+    date: '2026-12-09',
+    timeRange: '17:00 – 17:30',
+    mode: 'video' as const,
+    status: 'scheduled' as const,
+    reason: 'Annual thyroid panel discussion',
+  },
+];
+
+const DOCTOR_RECORDS_PREVIEW = [
+  {
+    id: 'rec-201',
+    date: '2026-12-02',
+    title: 'Preventive Cardiology Follow-Up',
+    clinician: 'Dr. Rohan Kulkarni',
+    summary: 'Patient reports good exercise tolerance. Advised 150 min/week brisk walking and repeat lipid panel in 12 weeks.',
+  },
+  {
+    id: 'rec-202',
+    date: '2026-11-18',
+    title: 'Complete Blood Count & Lipid Panel',
+    clinician: 'Heli Care Diagnostics',
+    summary: 'Hemoglobin 14.2 g/dL, Fasting glucose 91 mg/dL, LDL 118 mg/dL. Baseline values within reference range.',
+  },
+];
 
 export function DoctorDashboardPage() {
   const { pushToast } = useToast();
@@ -31,14 +80,14 @@ export function DoctorDashboardPage() {
   const [soapNote, setSoapNote] = useState(
     'Patient reports adherence to lifestyle advice. Resting BP within target.',
   );
-  const [medication, setMedication] = useState('Atorvastatin (Sample)');
+  const [medication, setMedication] = useState('Atorvastatin');
   const [dosage, setDosage] = useState('10 mg');
   const [frequency, setFrequency] = useState('Once nightly');
   const [duration, setDuration] = useState('30 days');
   const [dayStart, setDayStart] = useState('09:30');
   const [dayEnd, setDayEnd] = useState('17:30');
 
-  const queue = MOCK_APPOINTMENTS.filter((a) => a.doctorName === 'Dr. Ananya Rao');
+  const queue = DOCTOR_QUEUE_PREVIEW;
   const activeApt = queue.find((q) => q.id === selectedAptId) ?? queue[0];
 
   const navItems = [
@@ -156,7 +205,7 @@ export function DoctorDashboardPage() {
                       onClick={() =>
                         pushToast({
                           tone: 'success',
-                          title: 'Clinical note saved (Mock)',
+                          title: 'Clinical note saved',
                           description: `Linked to ${activeApt.patientCode}.`,
                         })
                       }
@@ -168,7 +217,7 @@ export function DoctorDashboardPage() {
                       onClick={() =>
                         pushToast({
                           tone: 'success',
-                          title: 'Appointment marked completed (Mock)',
+                          title: 'Appointment marked completed',
                         })
                       }
                     >
@@ -213,7 +262,7 @@ export function DoctorDashboardPage() {
                     onClick={() =>
                       pushToast({
                         tone: 'success',
-                        title: 'Prescription issued (Mock)',
+                        title: 'Prescription issued',
                         description: `${medication} (${dosage}) sent to patient portal.`,
                       })
                     }
@@ -231,7 +280,7 @@ export function DoctorDashboardPage() {
         <Card>
           <CardHeader>
             <CardTitle>Weekly Availability Rules</CardTitle>
-            <CardDescription>Configure recurring clinic hours and slot duration (mock).</CardDescription>
+            <CardDescription>Configure recurring clinic hours and slot duration.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4 max-w-xl">
             <div className="grid gap-3 sm:grid-cols-2">
@@ -251,7 +300,7 @@ export function DoctorDashboardPage() {
             <Button
               variant="pine"
               onClick={() =>
-                pushToast({ tone: 'success', title: 'Schedule updated (Mock)', description: `${dayStart}–${dayEnd}` })
+                pushToast({ tone: 'success', title: 'Schedule updated', description: `${dayStart}–${dayEnd}` })
               }
             >
               Save Availability
@@ -262,8 +311,8 @@ export function DoctorDashboardPage() {
 
       {section === 'patients' && (
         <div className="space-y-3">
-          <h1 className="text-title-lg font-semibold text-ink-primary">Assigned Patient Records (Mock)</h1>
-          {MOCK_RECORDS.map((r) => (
+          <h1 className="text-title-lg font-semibold text-ink-primary">Assigned Patient Records</h1>
+          {DOCTOR_RECORDS_PREVIEW.map((r) => (
             <Card key={r.id}>
               <CardHeader>
                 <div className="flex items-center justify-between">

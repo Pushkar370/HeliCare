@@ -21,3 +21,5 @@ export { Modal } from './Modal';
 export type { ModalProps } from './Modal';
 export { ToastProvider, ToastCard, useToast } from './Toast';
 export type { ToastPayload, ToastTone } from './Toast';
+export { QueryErrorState, getErrorMessage } from './QueryErrorState';
+export type { QueryErrorStateProps } from './QueryErrorState';

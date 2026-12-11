@@ -49,7 +49,7 @@ describe('Auth lifecycle, refresh rotation + reuse detection, and CSRF protectio
     const okRes = await request(app).post('/api/auth/register').send({
       email: 'riya.sharma@patient.example',
       password: 'StrongPassword123!',
-      fullName: 'Riya Sharma (Mock)',
+      fullName: 'Riya Sharma',
       dateOfBirth: '1995-03-10',
       role: 'admin', // ignored / hardcoded to patient
       acceptDataProcessing: true,

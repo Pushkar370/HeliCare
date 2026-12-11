@@ -1,0 +1,19 @@
+{
+  "name": "heli-care",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": [
+    "backend",
+    "frontend"
+  ],
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "dev:db": "npm --prefix backend run db:local",
+    "migrate:up": "npm --prefix backend run migrate:up",
+    "migrate:down": "npm --prefix backend run migrate:down",
+    "seed": "npm --prefix backend run seed",
+    "typecheck": "npm run typecheck --workspaces",
+    "build": "npm run build --workspaces",
+    "test:backend": "npm --prefix backend test"
+  }
+}

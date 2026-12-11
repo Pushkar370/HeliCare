@@ -171,6 +171,18 @@ export function createAppointmentsService(pool: Pool, reminderScheduler?: Remind
 
       try {
         const appointment = await withTransaction(pool, async (client) => {
+          const patientUserRes = await client.query<{
+            email_verified_at: Date | null;
+            is_active: boolean;
+          }>('SELECT email_verified_at, is_active FROM users WHERE id = $1', [patientId]);
+          const patientUser = patientUserRes.rows[0];
+          if (!patientUser || !patientUser.is_active || !patientUser.email_verified_at) {
+            throw new ForbiddenError(
+              'Please verify your email address before booking an appointment.',
+              'EMAIL_NOT_VERIFIED',
+            );
+          }
+
           await validateSlotEligibility(client, input.doctorId, slotStart, slotEnd, now);
 
           const ins = await client.query(

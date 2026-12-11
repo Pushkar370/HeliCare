@@ -22,7 +22,10 @@ describe('Phase 3A: Doctors, onboarding invites, availability slots (IST/UTC), a
     ctx = await startTestDb('helicare_phase3a_test');
     await ctx.runMigrations('up');
     await seedDatabase(ctx.pool);
-    app = createApp(ctx.pool, ctx.env);
+    app = createApp(ctx.pool, {
+      ...ctx.env,
+      ALLOW_DEV_INVITE_TOKEN_RESPONSE: true,
+    });
 
     const login = async (email: string) => {
       const r = await request(app).post('/api/auth/login').send({

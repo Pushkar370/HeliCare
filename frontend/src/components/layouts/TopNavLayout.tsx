@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Bell, Menu, X } from 'lucide-react';
+import { Bell, LogOut, Menu, User, X } from 'lucide-react';
 import { cn } from '../../lib/cn';
 import { BrandMark } from './BrandMark';
 import { Badge } from '../ui/Badge';
@@ -19,7 +19,22 @@ export interface TopNavLayoutProps {
   userLabel: string;
   unreadCount?: number;
   onBellClick?: () => void;
+  bellPanel?: React.ReactNode;
+  onProfileClick?: () => void;
+  onLogout?: () => void;
+  banner?: React.ReactNode;
   children: React.ReactNode;
+}
+
+function getInitials(name: string): string {
+  const parts = name
+    .replace(/\(.*?\)/g, '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (parts.length === 0) return 'HC';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
 /**
@@ -33,24 +48,32 @@ export function TopNavLayout({
   userLabel,
   unreadCount = 0,
   onBellClick,
+  bellPanel,
+  onProfileClick,
+  onLogout,
+  banner,
   children,
 }: TopNavLayoutProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const initials = getInitials(userLabel);
 
   return (
     <div className="min-h-screen bg-canvas text-ink-primary flex flex-col">
-      <a href="#main-content" className="skip-link">
+      <a href="#main-content" className="skip-link no-print">
         Skip to main content
       </a>
 
-      <header className="sticky top-0 z-30 border-b border-border-hairline bg-surface">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
-          <div className="flex items-center gap-3">
-            <Link to="/" className="rounded-btn focus-visible:outline-action">
+      <header className="no-print sticky top-0 z-30 border-b border-border-hairline bg-surface">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
+          <div className="flex items-center gap-2.5">
+            <Link to="/patient" className="rounded-btn focus-visible:outline-action">
               <BrandMark />
             </Link>
             <Badge tone="cobalt" className="hidden xl:inline-flex">
               Patient Portal
+            </Badge>
+            <Badge tone="neutral" className="hidden sm:inline-flex">
+              Demo data
             </Badge>
           </div>
 
@@ -73,7 +96,7 @@ export function TopNavLayout({
                   {item.icon}
                   <span>{item.label}</span>
                   {item.badge && (
-                    <span className="ml-1 rounded-full bg-action text-action-on px-1.5 py-0.2 text-[11px] font-mono">
+                    <span className="ml-1 rounded-full bg-action text-action-on px-1.5 py-0.5 text-caption leading-none font-mono">
                       {item.badge}
                     </span>
                   )}
@@ -82,32 +105,66 @@ export function TopNavLayout({
             })}
           </nav>
 
-          <div className="flex items-center gap-2">
-            <Link
-              to="/design-system"
-              className="hidden md:inline-flex whitespace-nowrap text-caption font-medium text-ink-secondary hover:text-ink-primary px-2 py-1 rounded-btn"
-            >
-              Design System
-            </Link>
-            <button
-              type="button"
-              onClick={onBellClick}
-              aria-label={`Notifications (${unreadCount} unread)`}
-              className="hc-press relative rounded-btn border border-border-hairline bg-surface p-2 text-ink-secondary hover:bg-subtle hover:text-ink-primary"
-            >
-              <Bell className="h-4 w-4" aria-hidden="true" />
-              {unreadCount > 0 && (
-                <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-action px-1 text-[10px] font-mono font-semibold text-white">
-                  {unreadCount}
-                </span>
-              )}
-            </button>
-            <div className="hidden sm:flex items-center gap-2 rounded-full border border-border-hairline bg-subtle/60 pl-2 pr-3 py-1 whitespace-nowrap shrink-0">
-              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-action text-[11px] font-semibold text-white shrink-0">
-                AP
-              </span>
-              <span className="text-caption font-medium text-ink-primary">{userLabel}</span>
+          <div className="flex items-center gap-2 relative">
+            <div className="relative">
+              <button
+                type="button"
+                onClick={onBellClick}
+                aria-label={`Notifications (${unreadCount} unread)`}
+                className="hc-press relative rounded-btn border border-border-hairline bg-surface p-2 text-ink-secondary hover:bg-subtle hover:text-ink-primary"
+              >
+                <Bell className="h-4 w-4" aria-hidden="true" />
+                {unreadCount > 0 && (
+                  <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-action px-1 text-caption leading-none font-mono font-semibold text-white">
+                    {unreadCount > 99 ? '99+' : unreadCount}
+                  </span>
+                )}
+              </button>
+              {bellPanel}
             </div>
+
+            {onProfileClick ? (
+              <button
+                type="button"
+                onClick={onProfileClick}
+                className={cn(
+                  'hc-press hidden sm:flex items-center gap-2 rounded-full border pl-1.5 pr-3 py-1 whitespace-nowrap shrink-0',
+                  activeId === 'profile'
+                    ? 'border-action bg-action-tint/60'
+                    : 'border-border-hairline bg-subtle/60 hover:bg-subtle',
+                )}
+              >
+                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-action text-caption font-semibold text-white shrink-0">
+                  {initials}
+                </span>
+                <span className="text-caption font-medium text-ink-primary max-w-[140px] truncate">
+                  {userLabel}
+                </span>
+              </button>
+            ) : (
+              <div className="hidden sm:flex items-center gap-2 rounded-full border border-border-hairline bg-subtle/60 pl-1.5 pr-3 py-1 whitespace-nowrap shrink-0">
+                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-action text-caption font-semibold text-white shrink-0">
+                  {initials}
+                </span>
+                <span className="text-caption font-medium text-ink-primary max-w-[140px] truncate">
+                  {userLabel}
+                </span>
+              </div>
+            )}
+
+            {onLogout && (
+              <button
+                type="button"
+                onClick={onLogout}
+                aria-label="Sign out"
+                title="Sign out"
+                className="hc-press hidden sm:inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-btn border border-border-hairline bg-surface px-2.5 py-1.5 text-caption font-medium text-ink-secondary hover:bg-subtle hover:text-ink-primary"
+              >
+                <LogOut className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>Sign out</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => setMobileOpen((v) => !v)}
@@ -149,25 +206,39 @@ export function TopNavLayout({
                 </button>
               );
             })}
-            <div className="pt-2 mt-2 border-t border-border-hairline flex flex-wrap gap-3 text-caption text-ink-secondary">
-              <Link to="/" className="hover:text-ink-primary">Landing</Link>
-              <Link to="/doctor" className="hover:text-ink-primary">Doctor View</Link>
-              <Link to="/admin" className="hover:text-ink-primary">Admin View</Link>
-              <Link to="/design-system" className="hover:text-ink-primary">Design System</Link>
+            <div className="pt-2 mt-2 border-t border-border-hairline flex flex-wrap items-center justify-between gap-2">
+              {onProfileClick && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onProfileClick();
+                    setMobileOpen(false);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-btn px-3 py-2 text-caption font-medium text-ink-secondary hover:bg-subtle hover:text-ink-primary"
+                >
+                  <User className="h-3.5 w-3.5" aria-hidden="true" />
+                  My Profile ({userLabel})
+                </button>
+              )}
+              {onLogout && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileOpen(false);
+                    onLogout();
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-btn px-3 py-2 text-caption font-medium text-status-danger hover:bg-status-danger-bg/50"
+                >
+                  <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+                  Sign out
+                </button>
+              )}
             </div>
           </nav>
         )}
       </header>
 
-      <div className="border-b border-border-hairline bg-subtle/70">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 sm:px-6 py-2 text-caption text-ink-secondary">
-          <span>Mock preview • Synthetic patient data only (Phase 1 wireframe)</span>
-          <div className="flex items-center gap-3">
-            <Link to="/doctor" className="font-medium text-brand hover:underline">Switch to Doctor Workbench</Link>
-            <Link to="/admin" className="font-medium text-ink-primary hover:underline">Admin Console</Link>
-          </div>
-        </div>
-      </div>
+      {banner && <div className="no-print">{banner}</div>}
 
       <main id="main-content" className="mx-auto w-full max-w-6xl flex-1 px-4 sm:px-6 py-7">
         {children}

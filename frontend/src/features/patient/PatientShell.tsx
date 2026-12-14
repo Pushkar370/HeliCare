@@ -8,6 +8,7 @@ import {
   FileText,
   Home,
   Pill,
+  ShieldCheck,
   Stethoscope,
 } from 'lucide-react';
 import { useAuth } from '../../app/AuthContext';
@@ -63,6 +64,7 @@ export function PatientShell() {
     if (p.startsWith('/patient/appointments')) return 'appointments';
     if (p.startsWith('/patient/prescriptions')) return 'prescriptions';
     if (p.startsWith('/patient/records')) return 'records';
+    if (p.startsWith('/patient/privacy')) return 'privacy';
     if (p.startsWith('/patient/profile')) return 'profile';
     if (p.startsWith('/patient/notifications')) return 'notifications';
     return 'overview';
@@ -74,6 +76,7 @@ export function PatientShell() {
     appointments: '/patient/appointments',
     prescriptions: '/patient/prescriptions',
     records: '/patient/records',
+    privacy: '/patient/privacy',
   };
 
   const bookedCount = upcomingCountQuery.data?.pagination.total ?? 0;
@@ -89,6 +92,7 @@ export function PatientShell() {
     },
     { id: 'prescriptions', label: 'Prescriptions', icon: <Pill className="h-4 w-4" /> },
     { id: 'records', label: 'Health Records', icon: <FileText className="h-4 w-4" /> },
+    { id: 'privacy', label: 'Privacy & Rights', icon: <ShieldCheck className="h-4 w-4" /> },
   ];
 
   const handleLogout = async () => {

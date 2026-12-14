@@ -11,6 +11,8 @@ const patientParamsSchema = z.object({
 const auditQuerySchema = z.object({
   page: z.coerce.number().int().min(1).optional(),
   limit: z.coerce.number().int().min(1).max(200).optional(),
+  action: z.string().trim().max(80).optional(),
+  actorRole: z.enum(['patient', 'doctor', 'admin', 'anonymous', 'system', 'authorized_token']).optional(),
 });
 
 const updatePatientProfileBody = z.object({

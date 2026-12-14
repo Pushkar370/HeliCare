@@ -14,7 +14,7 @@ const registerSchema = z
     email: z.string().trim().email('Enter a valid email address').max(254),
     dateOfBirth: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Select a valid date of birth'),
     phone: z.string().trim().max(20).optional(),
-    password: z.string().min(8, 'Password must be at least 8 characters').max(128),
+    password: z.string().min(10, 'Password must be at least 10 characters').max(128),
     confirmPassword: z.string().min(1, 'Confirm your password'),
     acceptDataProcessing: z.boolean().refine((v) => v === true, {
       message: 'Please accept data processing consent to create an account',
@@ -148,7 +148,7 @@ export function RegisterPage() {
             label="Password"
             type="password"
             autoComplete="new-password"
-            placeholder="Minimum 8 characters"
+            placeholder="Minimum 10 characters"
             required
             error={errors.password?.message}
             {...register('password')}
@@ -180,7 +180,11 @@ export function RegisterPage() {
                 {...register('acceptDataProcessing')}
               />
               <span>
-                I consent to Heli Care processing my demographic and clinical data for appointments and medical records.
+                I consent to Heli Care processing my demographic and clinical data for appointments and medical records per the{' '}
+                <Link to="/legal/privacy" target="_blank" className="text-action underline underline-offset-2 hover:text-action/80">
+                  Privacy Policy (Template)
+                </Link>
+                .
               </span>
             </label>
             {errors.acceptDataProcessing && (
@@ -200,7 +204,11 @@ export function RegisterPage() {
                 {...register('acceptTelehealthTerms')}
               />
               <span>
-                I understand telehealth consultation terms and that Heli Care is not for acute emergencies.
+                I accept the{' '}
+                <Link to="/legal/terms" target="_blank" className="text-action underline underline-offset-2 hover:text-action/80">
+                  Terms of Use (Template)
+                </Link>{' '}
+                and understand Heli Care is not for acute emergencies.
               </span>
             </label>
             {errors.acceptTelehealthTerms && (

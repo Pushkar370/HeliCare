@@ -157,10 +157,13 @@ export function createAccessService(pool: Pool) {
         user_id: string;
         full_name: string;
         email: string;
+        is_active: boolean;
+        anonymized_at: Date | null;
         date_of_birth: string;
         blood_group: string | null;
       }>(
-        `SELECT p.user_id, u.full_name, u.email, p.date_of_birth::text, p.blood_group
+        `SELECT p.user_id, u.full_name, u.email, u.is_active, u.anonymized_at,
+                p.date_of_birth::text, p.blood_group
          FROM patient_profiles p
          JOIN users u ON u.id = p.user_id
          WHERE p.user_id = $1`,
@@ -180,6 +183,16 @@ export function createAccessService(pool: Pool) {
         resourceId: targetPatientId,
         ipAddress,
       });
+
+      // Data minimization: admins receive non-clinical administrative account fields only
+      if (actor.role === 'admin') {
+        return {
+          userId: profile.user_id,
+          fullName: profile.full_name,
+          isActive: profile.is_active,
+          anonymized: profile.anonymized_at !== null,
+        };
+      }
 
       return {
         userId: profile.user_id,
@@ -214,7 +227,7 @@ export function createAccessService(pool: Pool) {
 
     async getAuditLogs(
       actor: AuthenticatedUser,
-      options: { page?: number; limit?: number },
+      options: { page?: number; limit?: number; action?: string; actorRole?: string },
       ipAddress?: string,
     ) {
       await recordAuditLog(pool, {
@@ -226,17 +239,32 @@ export function createAccessService(pool: Pool) {
       });
 
       const { page, limit, offset } = normalizePagination(options.page, options.limit, 50, 200);
+      const conditions: string[] = [];
+      const values: unknown[] = [];
+
+      if (options.action) {
+        values.push(`%${options.action.trim()}%`);
+        conditions.push(`action ILIKE $${values.length}`);
+      }
+      if (options.actorRole) {
+        values.push(options.actorRole.trim());
+        conditions.push(`actor_role = $${values.length}`);
+      }
+
+      const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
       const countRes = await pool.query<{ total: string }>(
-        'SELECT count(*)::text AS total FROM audit_logs',
+        `SELECT count(*)::text AS total FROM audit_logs ${where}`,
+        values,
       );
       const total = Number(countRes.rows[0]?.total ?? 0);
 
       const res = await pool.query(
         `SELECT id, actor_id, actor_role, action, resource_type, resource_id, metadata, created_at
          FROM audit_logs
+         ${where}
          ORDER BY created_at DESC
-         LIMIT $1 OFFSET $2`,
-        [limit, offset],
+         LIMIT $${values.length + 1} OFFSET $${values.length + 2}`,
+        [...values, limit, offset],
       );
       return {
         logs: res.rows,

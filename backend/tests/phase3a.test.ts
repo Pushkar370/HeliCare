@@ -144,7 +144,7 @@ describe('Phase 3A: Doctors, onboarding invites, availability slots (IST/UTC), a
     const deact = await request(app)
       .patch(`/api/admin/doctors/${doc.id}/status`)
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ isActive: false });
+      .send({ isActive: false, currentPassword: 'DemoPass!2026' });
     expect(deact.status).toBe(200);
 
     const afterDeact = await request(app).get(`/api/doctors/${doc.id}`);
@@ -336,10 +336,28 @@ describe('Phase 3A: Doctors, onboarding invites, availability slots (IST/UTC), a
     expect(badTransition.status).toBe(400);
     expect(badTransition.body.error.code).toBe('INVALID_STATUS_TRANSITION');
 
-    // Valid chain: booked -> confirmed -> in_progress -> completed
+    // Starting an appointment far in the future (2030) before the 10-minute window fails with 400 VISIT_WINDOW_NOT_OPEN
+    const tooEarlyStart = await request(app)
+      .patch(`/api/doctor/appointments/${aptId}/status`)
+      .set('Authorization', `Bearer ${doctor1Token}`)
+      .send({ status: 'in_progress' });
+    expect(tooEarlyStart.status).toBe(400);
+    expect(tooEarlyStart.body.error.code).toBe('VISIT_WINDOW_NOT_OPEN');
+
+    // Valid chain inside the active window: booked -> confirmed -> in_progress -> completed
+    const activeStart = new Date(Date.now() - 2 * 60 * 1000);
+    const activeEnd = new Date(Date.now() + 28 * 60 * 1000);
+    const activeAptRes = await ctx.pool.query<{ id: string }>(
+      `INSERT INTO appointments (patient_id, doctor_id, slot_start, slot_end, mode, status, reason)
+       VALUES ('33333333-3333-4333-8333-333333333302', $1, $2, $3, 'video', 'booked', 'Active window lifecycle test')
+       RETURNING id`,
+      [doctor1Id, activeStart.toISOString(), activeEnd.toISOString()],
+    );
+    const activeAptId = activeAptRes.rows[0].id;
+
     for (const next of ['confirmed', 'in_progress', 'completed']) {
       const step = await request(app)
-        .patch(`/api/doctor/appointments/${aptId}/status`)
+        .patch(`/api/doctor/appointments/${activeAptId}/status`)
         .set('Authorization', `Bearer ${doctor1Token}`)
         .send({ status: next });
       expect(step.status).toBe(200);

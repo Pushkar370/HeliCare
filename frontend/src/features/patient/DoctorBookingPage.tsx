@@ -216,6 +216,14 @@ export function DoctorBookingPage() {
                   &#8377;{doctor.consultationFeeInr}
                 </dd>
               </div>
+              {doctor.licenseNumber && (
+                <div className="col-span-2">
+                  <dt className="text-caption text-ink-secondary">Medical Registration ID</dt>
+                  <dd className="font-mono text-caption font-medium text-ink-primary">
+                    {doctor.licenseNumber}
+                  </dd>
+                </div>
+              )}
               <div className="col-span-2">
                 <dt className="text-caption text-ink-secondary">Languages</dt>
                 <dd className="mt-1 flex flex-wrap gap-1.5">
@@ -294,7 +302,7 @@ export function DoctorBookingPage() {
                           )}
                         >
                           <span>{formatIstCalendarHeading(d.date)}</span>
-                          <span className="ml-1.5 font-mono text-caption opacity-85">
+                          <span className="ml-1.5 font-mono text-caption">
                             ({d.slots.length})
                           </span>
                         </button>

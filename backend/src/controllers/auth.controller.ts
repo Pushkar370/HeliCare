@@ -17,7 +17,7 @@ export function createAuthController(authService: ReturnType<typeof createAuthSe
   return {
     async register(req: Request, res: Response, next: NextFunction) {
       try {
-        const result = await authService.register(req.body, req.ip);
+        const result = await authService.register(req.body, req.ip, req.get('user-agent'));
         res.cookie(REFRESH_COOKIE_NAME, result.refreshToken, cookieOptions);
         res.status(201).json({
           accessToken: result.accessToken,
@@ -30,8 +30,35 @@ export function createAuthController(authService: ReturnType<typeof createAuthSe
 
     async login(req: Request, res: Response, next: NextFunction) {
       try {
-        const result = await authService.login(req.body, req.ip);
-        res.cookie(REFRESH_COOKIE_NAME, result.refreshToken, cookieOptions);
+        const result = await authService.login(req.body, req.ip, req.get('user-agent'));
+        if (result.mfaRequired) {
+          res.status(200).json({
+            mfaRequired: true,
+            mfaChallengeToken: result.mfaChallengeToken,
+            user: result.user,
+          });
+          return;
+        }
+        res.cookie(REFRESH_COOKIE_NAME, result.refreshToken!, cookieOptions);
+        res.status(200).json({
+          mfaRequired: false,
+          accessToken: result.accessToken,
+          user: result.user,
+        });
+      } catch (err) {
+        next(err);
+      }
+    },
+
+    async completeMfaLogin(req: Request, res: Response, next: NextFunction) {
+      try {
+        const result = await authService.completeMfaLogin(
+          req.body.challengeToken,
+          req.body.code,
+          req.ip,
+          req.get('user-agent'),
+        );
+        res.cookie(REFRESH_COOKIE_NAME, result.refreshToken!, cookieOptions);
         res.status(200).json({
           accessToken: result.accessToken,
           user: result.user,
@@ -44,7 +71,7 @@ export function createAuthController(authService: ReturnType<typeof createAuthSe
     async refresh(req: Request, res: Response, next: NextFunction) {
       try {
         const rawCookie = req.cookies?.[REFRESH_COOKIE_NAME] as string | undefined;
-        const result = await authService.refresh(rawCookie, req.ip);
+        const result = await authService.refresh(rawCookie, req.ip, req.get('user-agent'));
         res.cookie(REFRESH_COOKIE_NAME, result.refreshToken, cookieOptions);
         res.status(200).json({
           accessToken: result.accessToken,
@@ -128,6 +155,56 @@ export function createAuthController(authService: ReturnType<typeof createAuthSe
           req.ip,
         );
         res.clearCookie(REFRESH_COOKIE_NAME, { ...cookieOptions, maxAge: 0 });
+        res.status(200).json(result);
+      } catch (err) {
+        next(err);
+      }
+    },
+
+    async listSessions(req: Request, res: Response, next: NextFunction) {
+      try {
+        const rawCookie = req.cookies?.[REFRESH_COOKIE_NAME] as string | undefined;
+        const sessions = await authService.listSessions(req.user!.id, rawCookie);
+        res.status(200).json({ sessions });
+      } catch (err) {
+        next(err);
+      }
+    },
+
+    async revokeSession(req: Request, res: Response, next: NextFunction) {
+      try {
+        const result = await authService.revokeSession(
+          req.user!.id,
+          req.user!.role,
+          String(req.params.id),
+          req.ip,
+        );
+        res.status(200).json(result);
+      } catch (err) {
+        next(err);
+      }
+    },
+
+    async logoutAll(req: Request, res: Response, next: NextFunction) {
+      try {
+        const result = await authService.logoutAll(req.user!.id, req.user!.role, req.ip);
+        res.clearCookie(REFRESH_COOKIE_NAME, { ...cookieOptions, maxAge: 0 });
+        res.status(200).json(result);
+      } catch (err) {
+        next(err);
+      }
+    },
+
+    async changePassword(req: Request, res: Response, next: NextFunction) {
+      try {
+        const rawCookie = req.cookies?.[REFRESH_COOKIE_NAME] as string | undefined;
+        const result = await authService.changePassword(
+          req.user!.id,
+          req.body.currentPassword,
+          req.body.newPassword,
+          rawCookie,
+          req.ip,
+        );
         res.status(200).json(result);
       } catch (err) {
         next(err);

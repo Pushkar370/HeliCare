@@ -6,7 +6,9 @@ import { buildPaginationMeta, normalizePagination } from '../lib/pagination.js';
 import { ReminderScheduler } from '../jobs/reminders.js';
 import { AuthenticatedUser } from '../middleware/auth.js';
 import { recordAuditLog } from './audit.service.js';
+import { insertNotification } from './notifications.service.js';
 import { MIN_BOOKING_LEAD_MINUTES } from './doctors.service.js';
+import { hasActiveConsent } from './privacy.service.js';
 
 export type AppointmentStatus =
   | 'booked'
@@ -17,6 +19,45 @@ export type AppointmentStatus =
   | 'no_show';
 
 export const PATIENT_CANCEL_CUTOFF_HOURS = 2;
+export const VISIT_EARLY_JOIN_MINUTES = 10;
+export const DEFAULT_VISIT_GRACE_MINUTES = 30;
+
+export function getVisitJoinWindow(
+  slotStart: Date | string,
+  slotEnd: Date | string,
+  graceMinutes: number = DEFAULT_VISIT_GRACE_MINUTES,
+) {
+  const startMs = new Date(slotStart).getTime();
+  const endMs = new Date(slotEnd).getTime();
+  return {
+    opensAt: new Date(startMs - VISIT_EARLY_JOIN_MINUTES * 60_000),
+    closesAt: new Date(endMs + graceMinutes * 60_000),
+  };
+}
+
+export function assertWithinVisitJoinWindow(
+  slotStart: Date | string,
+  slotEnd: Date | string,
+  now: Date = new Date(),
+  graceMinutes: number = DEFAULT_VISIT_GRACE_MINUTES,
+) {
+  const { opensAt, closesAt } = getVisitJoinWindow(slotStart, slotEnd, graceMinutes);
+  const nowMs = now.getTime();
+  if (nowMs < opensAt.getTime()) {
+    throw new AppError(
+      400,
+      'VISIT_WINDOW_NOT_OPEN',
+      `Consultations can only start from ${VISIT_EARLY_JOIN_MINUTES} minutes before the scheduled slot.`,
+    );
+  }
+  if (nowMs > closesAt.getTime()) {
+    throw new AppError(
+      400,
+      'VISIT_WINDOW_CLOSED',
+      'The consultation start window has closed after the post-slot grace period.',
+    );
+  }
+}
 
 export const ALLOWED_DOCTOR_TRANSITIONS: Record<AppointmentStatus, AppointmentStatus[]> = {
   booked: ['confirmed', 'in_progress', 'cancelled'],
@@ -32,7 +73,12 @@ interface PgLikeError {
   constraint?: string;
 }
 
-export function createAppointmentsService(pool: Pool, reminderScheduler?: ReminderScheduler) {
+export function createAppointmentsService(
+  pool: Pool,
+  reminderScheduler?: ReminderScheduler,
+  options: { graceMinutes?: number } = {},
+) {
+  const graceMinutes = options.graceMinutes ?? DEFAULT_VISIT_GRACE_MINUTES;
   /**
    * Validates that [slotStart, slotEnd) is in the future with minimum lead time,
    * matches an active doctor_availability slot boundary in Asia/Kolkata, and does not
@@ -183,6 +229,15 @@ export function createAppointmentsService(pool: Pool, reminderScheduler?: Remind
             );
           }
 
+          const hasDpConsent = await hasActiveConsent(client, patientId, 'data_processing');
+          const hasTermsConsent = await hasActiveConsent(client, patientId, 'telehealth_terms');
+          if (!hasDpConsent || !hasTermsConsent) {
+            throw new ForbiddenError(
+              'Required data processing and telehealth terms consents must be active to book an appointment.',
+              'CONSENT_REQUIRED',
+            );
+          }
+
           await validateSlotEligibility(client, input.doctorId, slotStart, slotEnd, now);
 
           const ins = await client.query(
@@ -330,7 +385,7 @@ export function createAppointmentsService(pool: Pool, reminderScheduler?: Remind
       ipAddress?: string,
       now: Date = new Date(),
     ) {
-      return withTransaction(pool, async (client) => {
+      const updated = await withTransaction(pool, async (client) => {
         const res = await client.query(
           `SELECT * FROM appointments WHERE id = $1`,
           [appointmentId],
@@ -382,6 +437,9 @@ export function createAppointmentsService(pool: Pool, reminderScheduler?: Remind
 
         return mapRow(up.rows[0]);
       });
+
+      await reminderScheduler?.cancelAppointmentReminders(appointmentId);
+      return updated;
     },
 
     async rescheduleByPatient(
@@ -395,7 +453,7 @@ export function createAppointmentsService(pool: Pool, reminderScheduler?: Remind
       const nextEnd = new Date(input.slotEnd);
 
       try {
-        return await withTransaction(pool, async (client) => {
+        const updated = await withTransaction(pool, async (client) => {
           const res = await client.query('SELECT * FROM appointments WHERE id = $1', [
             appointmentId,
           ]);
@@ -436,6 +494,10 @@ export function createAppointmentsService(pool: Pool, reminderScheduler?: Remind
             [nextStart.toISOString(), nextEnd.toISOString(), appointmentId],
           );
 
+          await client.query('DELETE FROM reminder_dispatches WHERE appointment_id = $1', [
+            appointmentId,
+          ]);
+
           await recordAuditLog(client, {
             actorId: patientId,
             actorRole: 'patient',
@@ -451,6 +513,10 @@ export function createAppointmentsService(pool: Pool, reminderScheduler?: Remind
 
           return mapRow(up.rows[0]);
         });
+
+        await reminderScheduler?.cancelAppointmentReminders(appointmentId);
+        await reminderScheduler?.scheduleAppointmentReminders(appointmentId, nextStart);
+        return updated;
       } catch (err) {
         const pgErr = err as PgLikeError;
         if (pgErr?.code === '23P01') {
@@ -508,8 +574,9 @@ export function createAppointmentsService(pool: Pool, reminderScheduler?: Remind
       nextStatus: AppointmentStatus,
       cancellationReason?: string,
       ipAddress?: string,
+      now: Date = new Date(),
     ) {
-      return withTransaction(pool, async (client) => {
+      const updated = await withTransaction(pool, async (client) => {
         const res = await client.query('SELECT * FROM appointments WHERE id = $1', [
           appointmentId,
         ]);
@@ -524,11 +591,15 @@ export function createAppointmentsService(pool: Pool, reminderScheduler?: Remind
         const currentStatus = apt.status as AppointmentStatus;
         const allowedNext = ALLOWED_DOCTOR_TRANSITIONS[currentStatus] ?? [];
         if (!allowedNext.includes(nextStatus)) {
-          throw new AppError(
-            400,
-            'INVALID_STATUS_TRANSITION',
-            `Transition from '${currentStatus}' to '${nextStatus}' is not allowed`,
-          );
+          const message =
+            nextStatus === 'completed'
+              ? 'Visit must be started (in progress) before it can be marked completed.'
+              : `Transition from '${currentStatus}' to '${nextStatus}' is not allowed`;
+          throw new AppError(400, 'INVALID_STATUS_TRANSITION', message);
+        }
+
+        if (nextStatus === 'in_progress') {
+          assertWithinVisitJoinWindow(apt.slot_start, apt.slot_end, now, graceMinutes);
         }
 
         const up = await client.query(
@@ -542,6 +613,19 @@ export function createAppointmentsService(pool: Pool, reminderScheduler?: Remind
           [nextStatus, doctorId, cancellationReason?.trim() ?? null, appointmentId],
         );
 
+        if (nextStatus === 'in_progress') {
+          await insertNotification(client, {
+            userId: apt.patient_id,
+            type: 'visit_started',
+            title: 'Your doctor is ready',
+            body:
+              apt.mode === 'video'
+                ? 'Your video consultation has started. You can now enter the call room.'
+                : 'Your consultation has been marked in progress.',
+            metadata: { appointmentId, mode: apt.mode },
+          });
+        }
+
         await recordAuditLog(client, {
           actorId: doctorId,
           actorRole: 'doctor',
@@ -554,12 +638,19 @@ export function createAppointmentsService(pool: Pool, reminderScheduler?: Remind
 
         return mapRow(up.rows[0]);
       });
+
+      if (nextStatus === 'cancelled' || nextStatus === 'no_show') {
+        await reminderScheduler?.cancelAppointmentReminders(appointmentId);
+      }
+
+      return updated;
     },
 
     async listAdminAppointments(filters: {
       status?: string;
       doctorId?: string;
       patientId?: string;
+      date?: string;
       page?: number;
       limit?: number;
     }) {
@@ -578,6 +669,11 @@ export function createAppointmentsService(pool: Pool, reminderScheduler?: Remind
       if (filters.patientId) {
         values.push(filters.patientId);
         conditions.push(`a.patient_id = $${values.length}`);
+      }
+      if (filters.date) {
+        const { startUtc, endUtc } = istDateToUtcBounds(filters.date);
+        values.push(startUtc.toISOString(), endUtc.toISOString());
+        conditions.push(`a.slot_start >= $${values.length - 1} AND a.slot_start < $${values.length}`);
       }
 
       const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';

@@ -39,7 +39,10 @@ export function ResetPasswordPage() {
         token: values.token,
         newPassword: values.newPassword,
       });
-      setDoneMsg(res.message);
+      setDoneMsg(
+        res.message ??
+          'Your password has been updated. All existing sessions have been signed out.',
+      );
     } catch (err) {
       setServerError(getErrorMessage(err));
     }

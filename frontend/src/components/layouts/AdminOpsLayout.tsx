@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronsLeft, ChevronsRight, Menu, X } from 'lucide-react';
+import { Bell, ChevronsLeft, ChevronsRight, LogOut, Menu, X } from 'lucide-react';
 import { cn } from '../../lib/cn';
 import { NavItem } from './TopNavLayout';
 
@@ -8,6 +8,11 @@ export interface AdminOpsLayoutProps {
   items: NavItem[];
   activeId: string;
   onSelect: (id: string) => void;
+  adminLabel?: string;
+  unreadCount?: number;
+  onBellClick?: () => void;
+  bellPanel?: React.ReactNode;
+  onLogout?: () => void;
   children: React.ReactNode;
 }
 
@@ -15,7 +20,17 @@ export interface AdminOpsLayoutProps {
  * Admin Operations Shell:
  * Compact Deep Spruce Charcoal (#111C18) top ops bar + collapsible bordered sidebar.
  */
-export function AdminOpsLayout({ items, activeId, onSelect, children }: AdminOpsLayoutProps) {
+export function AdminOpsLayout({
+  items,
+  activeId,
+  onSelect,
+  adminLabel = 'Clinic Admin',
+  unreadCount = 0,
+  onBellClick,
+  bellPanel,
+  onLogout,
+  children,
+}: AdminOpsLayoutProps) {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -27,8 +42,8 @@ export function AdminOpsLayout({ items, activeId, onSelect, children }: AdminOps
 
       {/* Compact Charcoal Operations Header */}
       <header className="sticky top-0 z-30 h-14 bg-ink-primary text-white border-b border-white/10">
-        <div className="flex h-full items-center justify-between gap-4 px-4">
-          <div className="flex items-center gap-3">
+        <div className="flex h-full items-center justify-between gap-3 px-4">
+          <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileOpen((v) => !v)}
@@ -38,24 +53,53 @@ export function AdminOpsLayout({ items, activeId, onSelect, children }: AdminOps
             >
               {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
             </button>
-            <Link to="/" className="inline-flex items-center gap-2 font-semibold text-white whitespace-nowrap">
+            <Link to="/admin" className="inline-flex items-center gap-2 font-semibold text-white whitespace-nowrap">
               <span className="flex h-6 w-6 items-center justify-center rounded bg-hero-accent text-hero-bg font-bold text-xs">
                 +
               </span>
               <span>Heli Care</span>
             </Link>
-            <span className="hidden sm:inline-block rounded border border-white/20 px-2 py-0.5 font-mono text-caption text-[#B9C4BF]">
+            <span className="hidden sm:inline-block rounded border border-white/20 px-2 py-0.5 font-mono text-caption text-[#D7DFDA]">
               OPS CONSOLE
+            </span>
+            <span className="hidden md:inline-flex items-center rounded-full border border-white/20 bg-white/10 px-2.5 py-0.5 text-caption font-medium text-white whitespace-nowrap">
+              Demo data
             </span>
           </div>
 
-          <div className="flex items-center gap-3 sm:gap-4 text-caption text-[#B9C4BF] whitespace-nowrap">
-            <span className="hidden md:inline-flex items-center rounded-full border border-white/20 bg-white/10 px-2.5 py-0.5 text-caption font-medium text-white">
-              Demo data
+          <div className="flex items-center gap-2.5 text-caption text-white whitespace-nowrap relative">
+            <span className="hidden sm:inline text-[#D7DFDA] max-w-[160px] truncate">
+              {adminLabel}
             </span>
-            <Link to="/patient" className="hover:text-white">Patient</Link>
-            <Link to="/doctor" className="hover:text-white">Doctor</Link>
-            <Link to="/design-system" className="hover:text-white">Design System</Link>
+            {onBellClick && (
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={onBellClick}
+                  aria-label={`Notifications (${unreadCount} unread)`}
+                  className="hc-press relative rounded-btn border border-white/20 p-1.5 text-white hover:bg-white/10"
+                >
+                  <Bell className="h-4 w-4" aria-hidden="true" />
+                  {unreadCount > 0 && (
+                    <span className="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-hero-accent px-1 text-caption leading-none font-mono font-semibold text-hero-bg">
+                      {unreadCount > 99 ? '99+' : unreadCount}
+                    </span>
+                  )}
+                </button>
+                {bellPanel}
+              </div>
+            )}
+            {onLogout && (
+              <button
+                type="button"
+                onClick={onLogout}
+                aria-label="Sign out"
+                className="hc-press inline-flex items-center gap-1.5 rounded-btn border border-white/20 px-2.5 py-1.5 text-caption font-medium text-white hover:bg-white/10 whitespace-nowrap"
+              >
+                <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="hidden sm:inline">Sign out</span>
+              </button>
+            )}
           </div>
         </div>
       </header>
@@ -107,7 +151,7 @@ export function AdminOpsLayout({ items, activeId, onSelect, children }: AdminOps
                   {!collapsed && item.badge && (
                     <span
                       className={cn(
-                        'rounded-full px-1.5 py-0.5 font-mono text-[11px]',
+                        'rounded-full px-1.5 py-0.5 font-mono text-caption leading-none',
                         active ? 'bg-white/20 text-white' : 'bg-subtle text-ink-primary',
                       )}
                     >
@@ -142,8 +186,11 @@ export function AdminOpsLayout({ items, activeId, onSelect, children }: AdminOps
                     active ? 'bg-ink-primary text-white' : 'text-ink-secondary hover:bg-subtle',
                   )}
                 >
-                  <span className="flex items-center gap-2">{item.icon}{item.label}</span>
-                  {item.badge && <span className="font-mono text-xs">{item.badge}</span>}
+                  <span className="flex items-center gap-2">
+                    {item.icon}
+                    {item.label}
+                  </span>
+                  {item.badge && <span className="font-mono text-caption">{item.badge}</span>}
                 </button>
               );
             })}

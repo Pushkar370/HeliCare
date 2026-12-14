@@ -22,10 +22,10 @@ const createDraftBody = z.object({
 });
 
 const updateDraftBody = z
-  .object({
+  .strictObject({
     diagnosis: z.string().trim().min(2).max(500).optional(),
     generalInstructions: z.string().trim().max(1000).nullable().optional(),
-    items: z.array(itemSchema).min(1).max(20).optional(),
+    items: z.array(itemSchema.strict()).min(1).max(20).optional(),
   })
   .refine(
     (b) =>

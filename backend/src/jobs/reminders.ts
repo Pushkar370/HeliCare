@@ -2,35 +2,47 @@ import { PgBoss } from 'pg-boss';
 import { Pool } from 'pg';
 import { withTransaction } from '../db/pool.js';
 import { buildAppointmentReminderEmail, EmailProvider } from '../lib/email.js';
+import { StorageProvider } from '../lib/storage.js';
+import { cleanupExpiredRefreshTokens } from '../services/auth.service.js';
 import { insertNotification } from '../services/notifications.service.js';
+import { RetentionConfig, runRetentionCleanup } from './retention.js';
 
 export const REMINDER_QUEUE = 'appointment-reminders';
+export const TOKEN_CLEANUP_QUEUE = 'auth-token-cleanup';
+export const RETENTION_CLEANUP_QUEUE = 'retention-cleanup';
 
 export type ReminderType = '24h' | '1h';
 
 export interface ReminderJobPayload {
   appointmentId: string;
   reminderType: ReminderType;
+  slotStartIso?: string;
 }
 
 export interface ReminderScheduler {
   start(): Promise<void>;
   stop(): Promise<void>;
   scheduleAppointmentReminders(appointmentId: string, slotStart: Date): Promise<void>;
+  cancelAppointmentReminders(appointmentId: string): Promise<number>;
   processReminder(payload: ReminderJobPayload): Promise<{ dispatched: boolean; reason?: string }>;
 }
 
 /**
  * Postgres-backed appointment reminder runner using pg-boss (no Redis required).
  * Idempotency is guaranteed twice:
- * 1) pg-boss singletonKey `${appointmentId}:${reminderType}` prevents duplicate queued jobs
+ * 1) pg-boss singletonKey `${appointmentId}:${reminderType}:${slotStartMs}` prevents duplicate queued jobs
  * 2) reminder_dispatches UNIQUE (appointment_id, reminder_type) prevents duplicate sends across restarts
+ * Stale jobs from cancelled/rescheduled times are cancelled in pg-boss and rejected on execution.
  */
 export function createReminderScheduler(
   pool: Pool,
   databaseUrl: string,
   emailProvider: EmailProvider,
-  options: { startWorker?: boolean } = {},
+  options: {
+    startWorker?: boolean;
+    storageProvider?: StorageProvider;
+    retentionConfig?: RetentionConfig;
+  } = {},
 ): ReminderScheduler {
   const boss = new PgBoss({
     connectionString: databaseUrl,
@@ -48,10 +60,11 @@ export function createReminderScheduler(
         id: string;
         patient_id: string;
         status: string;
+        slot_start: Date;
         patient_email: string;
         doctor_name: string;
       }>(
-        `SELECT a.id, a.patient_id, a.status, u.email AS patient_email, du.full_name AS doctor_name
+        `SELECT a.id, a.patient_id, a.status, a.slot_start, u.email AS patient_email, du.full_name AS doctor_name
          FROM appointments a
          JOIN users u ON u.id = a.patient_id
          JOIN users du ON du.id = a.doctor_id
@@ -65,6 +78,12 @@ export function createReminderScheduler(
       }
       if (apt.status !== 'booked' && apt.status !== 'confirmed') {
         return { dispatched: false, reason: `status_${apt.status}` };
+      }
+      if (
+        payload.slotStartIso &&
+        Math.abs(new Date(apt.slot_start).getTime() - new Date(payload.slotStartIso).getTime()) > 1000
+      ) {
+        return { dispatched: false, reason: 'rescheduled_stale_job' };
       }
 
       // Idempotent guard in PostgreSQL
@@ -93,11 +112,29 @@ export function createReminderScheduler(
     });
   };
 
+  const cancelAppointmentReminders = async (appointmentId: string): Promise<number> => {
+    if (!started) return 0;
+    const pending = await pool.query<{ id: string }>(
+      `SELECT id
+       FROM pgboss.job
+       WHERE name = $1
+         AND state IN ('created', 'retry')
+         AND data->>'appointmentId' = $2`,
+      [REMINDER_QUEUE, appointmentId],
+    );
+    const ids = pending.rows.map((r) => r.id);
+    if (ids.length === 0) return 0;
+    await boss.cancel(REMINDER_QUEUE, ids);
+    return ids.length;
+  };
+
   return {
     async start() {
       if (started) return;
       await boss.start();
       await boss.createQueue(REMINDER_QUEUE);
+      await boss.createQueue(TOKEN_CLEANUP_QUEUE);
+      await boss.createQueue(RETENTION_CLEANUP_QUEUE);
       if (options.startWorker !== false) {
         await boss.work<ReminderJobPayload>(REMINDER_QUEUE, async (jobs) => {
           const list = Array.isArray(jobs) ? jobs : [jobs];
@@ -105,6 +142,18 @@ export function createReminderScheduler(
             await processReminder(job.data);
           }
         });
+        await boss.work(TOKEN_CLEANUP_QUEUE, async () => {
+          await cleanupExpiredRefreshTokens(pool);
+        });
+        await boss.schedule(TOKEN_CLEANUP_QUEUE, '0 */6 * * *', {});
+        if (options.storageProvider && options.retentionConfig) {
+          const storage = options.storageProvider;
+          const retentionCfg = options.retentionConfig;
+          await boss.work(RETENTION_CLEANUP_QUEUE, async () => {
+            await runRetentionCleanup(pool, storage, retentionCfg);
+          });
+          await boss.schedule(RETENTION_CLEANUP_QUEUE, '15 3 * * *', {});
+        }
       }
       started = true;
     },
@@ -121,19 +170,21 @@ export function createReminderScheduler(
         { type: '24h', offsetMs: 24 * 60 * 60 * 1000 },
         { type: '1h', offsetMs: 60 * 60 * 1000 },
       ];
+      const slotStartIso = slotStart.toISOString();
 
       for (const r of reminders) {
         const sendAt = new Date(slotStart.getTime() - r.offsetMs);
         if (sendAt.getTime() <= Date.now()) continue;
         await boss.sendAfter(
           REMINDER_QUEUE,
-          { appointmentId, reminderType: r.type },
-          { singletonKey: `${appointmentId}:${r.type}` },
+          { appointmentId, reminderType: r.type, slotStartIso },
+          { singletonKey: `${appointmentId}:${r.type}:${slotStart.getTime()}` },
           sendAt,
         );
       }
     },
 
+    cancelAppointmentReminders,
     processReminder,
   };
 }

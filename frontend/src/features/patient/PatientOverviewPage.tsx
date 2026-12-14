@@ -156,11 +156,22 @@ export function PatientOverviewPage() {
                 <span className="text-caption text-ink-secondary">
                   Manage or reschedule (&gt;= 2h before start)
                 </span>
-                <Link to={`/patient/appointments/${nextAppointment.id}`}>
-                  <Button variant="primary" size="sm">
-                    View appointment
-                  </Button>
-                </Link>
+                <div className="flex flex-wrap items-center gap-2">
+                  {nextAppointment.mode === 'video' &&
+                    ['booked', 'confirmed', 'in_progress'].includes(nextAppointment.status) && (
+                      <Link to={`/patient/appointments/${nextAppointment.id}/call`}>
+                        <Button variant="pine" size="sm">
+                          <Video className="h-4 w-4" aria-hidden="true" />
+                          Join video call
+                        </Button>
+                      </Link>
+                    )}
+                  <Link to={`/patient/appointments/${nextAppointment.id}`}>
+                    <Button variant="primary" size="sm">
+                      View appointment
+                    </Button>
+                  </Link>
+                </div>
               </CardFooter>
             </Card>
           ) : (

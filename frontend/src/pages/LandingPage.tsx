@@ -367,12 +367,18 @@ export function LandingPage() {
             <span>• Synthetic Healthcare Portfolio Platform</span>
           </div>
           <div className="flex flex-wrap gap-4">
+            <Link to="/legal/privacy" className="hover:text-ink-primary">Privacy Policy</Link>
+            <Link to="/legal/terms" className="hover:text-ink-primary">Terms of Use</Link>
+            <Link to="/legal/telehealth-consent" className="hover:text-ink-primary">Telehealth Consent</Link>
             <Link to="/design-system" className="hover:text-ink-primary">Design System</Link>
             <Link to="/patient" className="hover:text-ink-primary">Patient</Link>
             <Link to="/doctor" className="hover:text-ink-primary">Doctor</Link>
             <Link to="/admin" className="hover:text-ink-primary">Admin</Link>
           </div>
         </div>
+        <p className="mx-auto max-w-6xl px-4 sm:px-6 mt-3 text-[12px] text-ink-muted">
+          Only strictly essential first-party authentication cookies are used. Legal pages contain template placeholders subject to counsel review.
+        </p>
       </footer>
     </div>
   );

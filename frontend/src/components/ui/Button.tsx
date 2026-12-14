@@ -62,7 +62,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         className={cn(
           'hc-press inline-flex items-center justify-center rounded-btn font-medium whitespace-nowrap select-none',
           'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-action',
-          'disabled:cursor-not-allowed disabled:bg-subtle disabled:text-ink-disabled disabled:border-border-hairline disabled:shadow-none',
+          'disabled:cursor-not-allowed disabled:opacity-55 disabled:bg-subtle disabled:text-ink-disabled disabled:border-border-hairline disabled:shadow-none disabled:hover:bg-subtle disabled:hover:border-border-hairline',
           VARIANT_CLASSES[variant],
           SIZE_CLASSES[size],
           error && !isDisabled && 'ring-2 ring-status-danger ring-offset-1',

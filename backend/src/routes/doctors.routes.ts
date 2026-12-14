@@ -100,6 +100,12 @@ export function createDoctorsRoutes(
   );
 
   // Doctor self-management
+  router.get(
+    '/doctor/profile',
+    deps.requireAuth,
+    deps.requireRole('doctor'),
+    controller.getOwnProfile,
+  );
   router.patch(
     '/doctor/profile',
     deps.requireAuth,
@@ -171,7 +177,11 @@ export function createDoctorsRoutes(
     deps.requireRole('admin'),
     validate({
       params: uuidParam('doctorId'),
-      body: z.object({ isActive: z.boolean() }),
+      body: z.object({
+        isActive: z.boolean(),
+        currentPassword: z.string().min(1).max(128).optional(),
+        totpCode: z.string().trim().min(4).max(32).optional(),
+      }),
     }),
     controller.adminSetDoctorStatus,
   );

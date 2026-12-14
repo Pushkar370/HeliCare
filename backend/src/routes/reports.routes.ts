@@ -18,6 +18,7 @@ export function createReportsRoutes(
     requireAuth: RequestHandler;
     requireRole: (...roles: UserRole[]) => RequestHandler;
     maxUploadBytes: number;
+    uploadRateLimiter: RequestHandler;
   },
 ): Router {
   const router = Router();
@@ -63,10 +64,25 @@ export function createReportsRoutes(
     controller.listForPatient,
   );
 
+  router.get(
+    '/doctor/patients/:patientId/reports',
+    deps.requireAuth,
+    deps.requireRole('doctor'),
+    validate({
+      params: z.object({ patientId: z.string().uuid('Invalid patient ID') }),
+      query: z.object({
+        page: z.coerce.number().int().min(1).optional(),
+        limit: z.coerce.number().int().min(1).max(100).optional(),
+      }),
+    }),
+    controller.listPatientReportsForDoctor,
+  );
+
   router.post(
     '/reports/upload',
     deps.requireAuth,
     deps.requireRole('patient', 'doctor'),
+    deps.uploadRateLimiter,
     handleUploadMiddleware,
     validate({ body: uploadBody }),
     controller.uploadReport,

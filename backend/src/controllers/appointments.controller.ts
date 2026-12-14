@@ -109,6 +109,7 @@ export function createAppointmentsController(
           status: typeof q.status === 'string' ? q.status : undefined,
           doctorId: typeof q.doctorId === 'string' ? q.doctorId : undefined,
           patientId: typeof q.patientId === 'string' ? q.patientId : undefined,
+          date: typeof q.date === 'string' ? q.date : undefined,
           page: typeof q.page === 'number' ? q.page : undefined,
           limit: typeof q.limit === 'number' ? q.limit : undefined,
         });

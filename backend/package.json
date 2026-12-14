@@ -12,7 +12,9 @@
     "migrate:down": "node-pg-migrate down -m migrations",
     "seed": "tsx seeds/seed.ts",
     "db:local": "tsx scripts/dev-db.ts",
-    "test": "vitest run"
+    "pgboss:init": "tsx scripts/setup-pgboss.ts",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
     "argon2": "^0.41.1",
@@ -24,14 +26,15 @@
     "helmet": "^8.0.0",
     "jsonwebtoken": "^9.0.2",
     "multer": "^2.0.2",
-    "node-pg-migrate": "^7.9.1",
+    "node-pg-migrate": "^9.0.1",
     "pg": "^8.14.1",
     "pg-boss": "^12.41.0",
     "pino": "^9.6.0",
     "pino-http": "^10.4.0",
-    "zod": "^3.24.2"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@types/autocannon": "^7.12.7",
     "@types/cookie-parser": "^1.4.8",
     "@types/cors": "^2.8.17",
     "@types/express": "^5.0.0",
@@ -40,10 +43,12 @@
     "@types/node": "^22.13.10",
     "@types/pg": "^8.11.11",
     "@types/supertest": "^6.0.2",
+    "@vitest/coverage-v8": "^5.1.2",
+    "autocannon": "^9.0.0",
     "embedded-postgres": "17.12.0-beta.19",
     "supertest": "^7.0.0",
     "tsx": "^4.19.3",
     "typescript": "^5.7.3",
-    "vitest": "^3.0.8"
+    "vitest": "^5.1.2"
   }
 }

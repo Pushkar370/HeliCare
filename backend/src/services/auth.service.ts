@@ -2,20 +2,23 @@ import crypto from 'node:crypto';
 import { Pool } from 'pg';
 import { AppEnv } from '../config/env.js';
 import { withTransaction } from '../db/pool.js';
-import { AppError, ConflictError, UnauthorizedError } from '../lib/errors.js';
+import { AppError, ConflictError, ForbiddenError, NotFoundError, UnauthorizedError } from '../lib/errors.js';
 import {
   buildEmailVerificationEmail,
   buildPasswordResetEmail,
   EmailProvider,
 } from '../lib/email.js';
-import { hashPassword, verifyPassword } from '../lib/password.js';
+import { hashPassword, validatePasswordStrength, verifyPassword } from '../lib/password.js';
 import {
   generateRefreshToken,
   hashRefreshToken,
   signAccessToken,
+  signMfaChallengeToken,
   UserRole,
+  verifyMfaChallengeToken,
 } from '../lib/tokens.js';
 import { recordAuditLog } from './audit.service.js';
+import { createMfaService, isMfaMandatoryForRole } from './mfa.service.js';
 
 export interface RegisterInput {
   email: string;
@@ -33,28 +36,44 @@ export interface LoginInput {
 }
 
 export interface AuthResult {
-  accessToken: string;
-  refreshToken: string;
+  mfaRequired?: boolean;
+  mfaChallengeToken?: string;
+  accessToken?: string;
+  refreshToken?: string;
   user: {
     id: string;
     email: string;
     fullName: string;
     role: UserRole;
     emailVerified: boolean;
+    mfaEnabled?: boolean;
+    mfaSetupRequired?: boolean;
   };
+}
+
+export async function cleanupExpiredRefreshTokens(pool: Pool): Promise<number> {
+  const res = await pool.query(
+    `DELETE FROM refresh_tokens
+     WHERE expires_at < now() - interval '1 day'
+        OR (revoked_at IS NOT NULL AND revoked_at < now() - interval '7 days')`,
+  );
+  return res.rowCount ?? 0;
 }
 
 export function createAuthService(
   pool: Pool,
   env: AppEnv,
   emailProvider?: EmailProvider,
+  mfaService?: ReturnType<typeof createMfaService>,
 ) {
   const refreshExpiryDate = () =>
     new Date(Date.now() + env.REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000);
 
   return {
-    async register(input: RegisterInput, ipAddress?: string): Promise<AuthResult> {
+    async register(input: RegisterInput, ipAddress?: string, userAgent?: string): Promise<AuthResult> {
       const normalizedEmail = input.email.trim().toLowerCase();
+      validatePasswordStrength(input.password, { email: normalizedEmail });
+
       const existing = await pool.query('SELECT id FROM users WHERE email = $1', [normalizedEmail]);
       if (existing.rowCount && existing.rowCount > 0) {
         throw new ConflictError('An account with this email already exists', 'EMAIL_EXISTS');
@@ -102,9 +121,16 @@ export function createAuthService(
         );
 
         await client.query(
-          `INSERT INTO refresh_tokens (user_id, family_id, token_hash, expires_at)
-           VALUES ($1, $2, $3, $4)`,
-          [created.id, familyId, refreshHash, refreshExpiryDate()],
+          `INSERT INTO refresh_tokens (user_id, family_id, token_hash, expires_at, ip_address, user_agent)
+           VALUES ($1, $2, $3, $4, $5, $6)`,
+          [
+            created.id,
+            familyId,
+            refreshHash,
+            refreshExpiryDate(),
+            ipAddress ?? null,
+            userAgent?.slice(0, 256) ?? null,
+          ],
         );
 
         await recordAuditLog(client, {
@@ -146,11 +172,13 @@ export function createAuthService(
           fullName: user.full_name,
           role: user.role,
           emailVerified: false,
+          mfaEnabled: false,
+          mfaSetupRequired: false,
         },
       };
     },
 
-    async login(input: LoginInput, ipAddress?: string): Promise<AuthResult> {
+    async login(input: LoginInput, ipAddress?: string, userAgent?: string): Promise<AuthResult> {
       const normalizedEmail = input.email.trim().toLowerCase();
       const res = await pool.query<{
         id: string;
@@ -160,20 +188,70 @@ export function createAuthService(
         role: UserRole;
         is_active: boolean;
         email_verified_at: Date | null;
+        failed_login_attempts: number;
+        locked_until: Date | null;
+        mfa_enabled: boolean;
       }>(
-        `SELECT id, email, password_hash, full_name, role, is_active, email_verified_at
+        `SELECT id, email, password_hash, full_name, role, is_active, email_verified_at,
+                failed_login_attempts, locked_until, mfa_enabled
          FROM users WHERE email = $1`,
         [normalizedEmail],
       );
 
       const user = res.rows[0];
-      if (!user || !(await verifyPassword(user.password_hash, input.password))) {
+      if (!user) {
         await recordAuditLog(pool, {
-          actorId: user?.id ?? null,
-          actorRole: user?.role ?? 'anonymous',
+          actorId: null,
+          actorRole: 'anonymous',
           action: 'AUTH_LOGIN_FAILED',
           resourceType: 'auth',
           ipAddress,
+        });
+        throw new UnauthorizedError('Invalid email or password', 'INVALID_CREDENTIALS');
+      }
+
+      if (user.locked_until && new Date(user.locked_until).getTime() > Date.now()) {
+        await recordAuditLog(pool, {
+          actorId: user.id,
+          actorRole: user.role,
+          action: 'AUTH_LOGIN_LOCKED',
+          resourceType: 'auth',
+          resourceId: user.id,
+          ipAddress,
+        });
+        // Same generic error response so account existence & lock status are never revealed externally
+        throw new UnauthorizedError('Invalid email or password', 'INVALID_CREDENTIALS');
+      }
+
+      const passwordValid = await verifyPassword(user.password_hash, input.password);
+      if (!passwordValid) {
+        const nextAttempts = (user.failed_login_attempts ?? 0) + 1;
+        const threshold = env.LOGIN_LOCKOUT_THRESHOLD ?? 5;
+        let lockedUntil: Date | null = null;
+        if (nextAttempts >= threshold) {
+          const multiplier = Math.pow(2, Math.min(3, nextAttempts - threshold));
+          lockedUntil = new Date(
+            Date.now() + (env.LOGIN_LOCKOUT_SECONDS ?? 300) * 1000 * multiplier,
+          );
+        }
+
+        await pool.query(
+          `UPDATE users
+           SET failed_login_attempts = $1,
+               locked_until = COALESCE($2, locked_until),
+               updated_at = now()
+           WHERE id = $3`,
+          [nextAttempts, lockedUntil ? lockedUntil.toISOString() : null, user.id],
+        );
+
+        await recordAuditLog(pool, {
+          actorId: user.id,
+          actorRole: user.role,
+          action: lockedUntil ? 'AUTH_LOGIN_LOCKED' : 'AUTH_LOGIN_FAILED',
+          resourceType: 'auth',
+          resourceId: user.id,
+          ipAddress,
+          metadata: { attempts: nextAttempts },
         });
         throw new UnauthorizedError('Invalid email or password', 'INVALID_CREDENTIALS');
       }
@@ -182,15 +260,63 @@ export function createAuthService(
         throw new UnauthorizedError('Account is disabled', 'ACCOUNT_DISABLED');
       }
 
+      if (user.mfa_enabled) {
+        await pool.query(
+          `UPDATE users
+           SET failed_login_attempts = 0, locked_until = NULL, updated_at = now()
+           WHERE id = $1 AND (failed_login_attempts > 0 OR locked_until IS NOT NULL)`,
+          [user.id],
+        );
+        await recordAuditLog(pool, {
+          actorId: user.id,
+          actorRole: user.role,
+          action: 'AUTH_LOGIN_MFA_CHALLENGE',
+          resourceType: 'auth',
+          resourceId: user.id,
+          ipAddress,
+        });
+        const mfaChallengeToken = signMfaChallengeToken(
+          user.id,
+          user.role,
+          env.JWT_ACCESS_SECRET,
+        );
+        return {
+          mfaRequired: true,
+          mfaChallengeToken,
+          user: {
+            id: user.id,
+            email: user.email,
+            fullName: user.full_name,
+            role: user.role,
+            emailVerified: user.email_verified_at !== null,
+            mfaEnabled: true,
+            mfaSetupRequired: false,
+          },
+        };
+      }
+
       const rawRefresh = generateRefreshToken();
       const refreshHash = hashRefreshToken(rawRefresh);
       const familyId = crypto.randomUUID();
 
       await withTransaction(pool, async (client) => {
         await client.query(
-          `INSERT INTO refresh_tokens (user_id, family_id, token_hash, expires_at)
-           VALUES ($1, $2, $3, $4)`,
-          [user.id, familyId, refreshHash, refreshExpiryDate()],
+          `UPDATE users
+           SET failed_login_attempts = 0, locked_until = NULL, updated_at = now()
+           WHERE id = $1 AND (failed_login_attempts > 0 OR locked_until IS NOT NULL)`,
+          [user.id],
+        );
+        await client.query(
+          `INSERT INTO refresh_tokens (user_id, family_id, token_hash, expires_at, ip_address, user_agent)
+           VALUES ($1, $2, $3, $4, $5, $6)`,
+          [
+            user.id,
+            familyId,
+            refreshHash,
+            refreshExpiryDate(),
+            ipAddress ?? null,
+            userAgent?.slice(0, 256) ?? null,
+          ],
         );
         await recordAuditLog(client, {
           actorId: user.id,
@@ -209,6 +335,7 @@ export function createAuthService(
       );
 
       return {
+        mfaRequired: false,
         accessToken,
         refreshToken: rawRefresh,
         user: {
@@ -217,11 +344,100 @@ export function createAuthService(
           fullName: user.full_name,
           role: user.role,
           emailVerified: user.email_verified_at !== null,
+          mfaEnabled: false,
+          mfaSetupRequired: isMfaMandatoryForRole(user.role),
         },
       };
     },
 
-    async refresh(rawToken: string | undefined, ipAddress?: string): Promise<AuthResult> {
+    async completeMfaLogin(
+      challengeToken: string,
+      code: string,
+      ipAddress?: string,
+      userAgent?: string,
+    ): Promise<AuthResult> {
+      let claims;
+      try {
+        claims = verifyMfaChallengeToken(challengeToken, env.JWT_ACCESS_SECRET);
+      } catch {
+        throw new UnauthorizedError('MFA challenge expired or invalid. Please sign in again.', 'INVALID_MFA_CHALLENGE');
+      }
+
+      if (!mfaService) {
+        throw new AppError(500, 'MFA_UNCONFIGURED', 'MFA service is not configured');
+      }
+
+      await mfaService.verifyChallenge(claims.sub, code, ipAddress, { phase: 'login' });
+
+      const userRes = await pool.query<{
+        id: string;
+        email: string;
+        full_name: string;
+        role: UserRole;
+        is_active: boolean;
+        email_verified_at: Date | null;
+        mfa_enabled: boolean;
+      }>(
+        `SELECT id, email, full_name, role, is_active, email_verified_at, mfa_enabled
+         FROM users WHERE id = $1`,
+        [claims.sub],
+      );
+      const user = userRes.rows[0];
+      if (!user || !user.is_active) {
+        throw new UnauthorizedError('Account is inactive or no longer exists', 'ACCOUNT_DISABLED');
+      }
+
+      const rawRefresh = generateRefreshToken();
+      const refreshHash = hashRefreshToken(rawRefresh);
+      const familyId = crypto.randomUUID();
+
+      await withTransaction(pool, async (client) => {
+        await client.query(
+          `INSERT INTO refresh_tokens (user_id, family_id, token_hash, expires_at, ip_address, user_agent)
+           VALUES ($1, $2, $3, $4, $5, $6)`,
+          [
+            user.id,
+            familyId,
+            refreshHash,
+            refreshExpiryDate(),
+            ipAddress ?? null,
+            userAgent?.slice(0, 256) ?? null,
+          ],
+        );
+        await recordAuditLog(client, {
+          actorId: user.id,
+          actorRole: user.role,
+          action: 'AUTH_LOGIN_SUCCESS',
+          resourceType: 'auth',
+          resourceId: user.id,
+          ipAddress,
+          metadata: { mfa: true },
+        });
+      });
+
+      const accessToken = signAccessToken(
+        { sub: user.id, role: user.role },
+        env.JWT_ACCESS_SECRET,
+        env.JWT_ACCESS_TTL,
+      );
+
+      return {
+        mfaRequired: false,
+        accessToken,
+        refreshToken: rawRefresh,
+        user: {
+          id: user.id,
+          email: user.email,
+          fullName: user.full_name,
+          role: user.role,
+          emailVerified: user.email_verified_at !== null,
+          mfaEnabled: user.mfa_enabled,
+          mfaSetupRequired: isMfaMandatoryForRole(user.role) && !user.mfa_enabled,
+        },
+      };
+    },
+
+    async refresh(rawToken: string | undefined, ipAddress?: string, userAgent?: string): Promise<AuthResult> {
       if (!rawToken) {
         throw new UnauthorizedError('Missing refresh token', 'MISSING_REFRESH_TOKEN');
       }
@@ -238,9 +454,10 @@ export function createAuthService(
         role: UserRole;
         is_active: boolean;
         email_verified_at: Date | null;
+        mfa_enabled: boolean;
       }>(
         `SELECT rt.id, rt.user_id, rt.family_id, rt.expires_at, rt.revoked_at,
-                u.email, u.full_name, u.role, u.is_active, u.email_verified_at
+                u.email, u.full_name, u.role, u.is_active, u.email_verified_at, u.mfa_enabled
          FROM refresh_tokens rt
          JOIN users u ON u.id = rt.user_id
          WHERE rt.token_hash = $1`,
@@ -283,9 +500,16 @@ export function createAuthService(
       await withTransaction(pool, async (client) => {
         await client.query('UPDATE refresh_tokens SET revoked_at = now() WHERE id = $1', [row.id]);
         await client.query(
-          `INSERT INTO refresh_tokens (user_id, family_id, token_hash, expires_at)
-           VALUES ($1, $2, $3, $4)`,
-          [row.user_id, row.family_id, nextRefreshHash, refreshExpiryDate()],
+          `INSERT INTO refresh_tokens (user_id, family_id, token_hash, expires_at, ip_address, user_agent)
+           VALUES ($1, $2, $3, $4, $5, $6)`,
+          [
+            row.user_id,
+            row.family_id,
+            nextRefreshHash,
+            refreshExpiryDate(),
+            ipAddress ?? null,
+            userAgent?.slice(0, 256) ?? null,
+          ],
         );
         await recordAuditLog(client, {
           actorId: row.user_id,
@@ -312,6 +536,8 @@ export function createAuthService(
           fullName: row.full_name,
           role: row.role,
           emailVerified: row.email_verified_at !== null,
+          mfaEnabled: row.mfa_enabled,
+          mfaSetupRequired: isMfaMandatoryForRole(row.role) && !row.mfa_enabled,
         },
       };
     },
@@ -347,9 +573,11 @@ export function createAuthService(
         role: UserRole;
         is_active: boolean;
         email_verified_at: Date | null;
+        mfa_enabled: boolean;
         created_at: Date;
       }>(
-        'SELECT id, email, full_name, role, is_active, email_verified_at, created_at FROM users WHERE id = $1',
+        `SELECT id, email, full_name, role, is_active, email_verified_at, mfa_enabled, created_at
+         FROM users WHERE id = $1`,
         [userId],
       );
       const user = userRes.rows[0];
@@ -374,6 +602,8 @@ export function createAuthService(
         fullName: user.full_name,
         role: user.role,
         emailVerified: user.email_verified_at !== null,
+        mfaEnabled: user.mfa_enabled,
+        mfaSetupRequired: isMfaMandatoryForRole(user.role) && !user.mfa_enabled,
         createdAt: user.created_at,
         consents: consentsRes.rows,
       };
@@ -413,6 +643,7 @@ export function createAuthService(
         throw new UnauthorizedError('Doctor account is inactive', 'ACCOUNT_DISABLED');
       }
 
+      validatePasswordStrength(newPassword, { email: invite.email });
       const passwordHash = await hashPassword(newPassword);
 
       await withTransaction(pool, async (client) => {
@@ -600,10 +831,11 @@ export function createAuthService(
           user_id: string;
           expires_at: Date;
           used_at: Date | null;
+          email: string;
           role: UserRole;
           is_active: boolean;
         }>(
-          `SELECT prt.id, prt.user_id, prt.expires_at, prt.used_at, u.role, u.is_active
+          `SELECT prt.id, prt.user_id, prt.expires_at, prt.used_at, u.email, u.role, u.is_active
            FROM password_reset_tokens prt
            JOIN users u ON u.id = prt.user_id
            WHERE prt.token_hash = $1`,
@@ -623,6 +855,7 @@ export function createAuthService(
           throw new UnauthorizedError('Account is disabled', 'ACCOUNT_DISABLED');
         }
 
+        validatePasswordStrength(newPassword, { email: row.email });
         const passwordHash = await hashPassword(newPassword);
 
         await withTransaction(pool, async (client) => {
@@ -659,6 +892,162 @@ export function createAuthService(
         });
 
         return { reset: true };
+      },
+
+      async listSessions(userId: string, currentRawToken?: string) {
+        const currentHash = currentRawToken ? hashRefreshToken(currentRawToken) : null;
+        const res = await pool.query<{
+          id: string;
+          family_id: string;
+          token_hash: string;
+          ip_address: string | null;
+          user_agent: string | null;
+          created_at: Date;
+          expires_at: Date;
+          last_used_at: Date;
+        }>(
+          `SELECT id, family_id, token_hash, ip_address, user_agent, created_at, expires_at, last_used_at
+           FROM refresh_tokens
+           WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > now()
+           ORDER BY last_used_at DESC, created_at DESC`,
+          [userId],
+        );
+
+        return res.rows.map((s) => ({
+          id: s.id,
+          familyId: s.family_id,
+          ipAddress: s.ip_address,
+          userAgent: s.user_agent,
+          createdAt: s.created_at.toISOString(),
+          expiresAt: s.expires_at.toISOString(),
+          lastUsedAt: s.last_used_at.toISOString(),
+          isCurrent: currentHash !== null && s.token_hash === currentHash,
+        }));
+      },
+
+      async revokeSession(userId: string, actorRole: UserRole, sessionId: string, ipAddress?: string) {
+        const res = await pool.query<{ id: string; user_id: string; family_id: string }>(
+          'SELECT id, user_id, family_id FROM refresh_tokens WHERE id = $1',
+          [sessionId],
+        );
+        const session = res.rows[0];
+        if (!session) {
+          throw new NotFoundError('Session not found');
+        }
+        if (session.user_id !== userId) {
+          throw new ForbiddenError('You can only revoke your own sessions');
+        }
+
+        await withTransaction(pool, async (client) => {
+          await client.query(
+            `UPDATE refresh_tokens SET revoked_at = now()
+             WHERE id = $1 AND revoked_at IS NULL`,
+            [sessionId],
+          );
+          await recordAuditLog(client, {
+            actorId: userId,
+            actorRole,
+            action: 'AUTH_SESSION_REVOKED',
+            resourceType: 'refresh_token',
+            resourceId: sessionId,
+            ipAddress,
+          });
+        });
+
+        return { revoked: true };
+      },
+
+      async logoutAll(userId: string, actorRole: UserRole, ipAddress?: string) {
+        const revokedCount = await withTransaction(pool, async (client) => {
+          const upd = await client.query(
+            `UPDATE refresh_tokens SET revoked_at = now()
+             WHERE user_id = $1 AND revoked_at IS NULL`,
+            [userId],
+          );
+          await recordAuditLog(client, {
+            actorId: userId,
+            actorRole,
+            action: 'AUTH_LOGOUT_ALL',
+            resourceType: 'auth',
+            resourceId: userId,
+            ipAddress,
+            metadata: { revokedCount: upd.rowCount ?? 0 },
+          });
+          return upd.rowCount ?? 0;
+        });
+
+        return { revokedCount };
+      },
+
+      async changePassword(
+        userId: string,
+        currentPassword: string,
+        newPassword: string,
+        currentRawToken?: string,
+        ipAddress?: string,
+      ) {
+        const userRes = await pool.query<{
+          id: string;
+          email: string;
+          password_hash: string;
+          role: UserRole;
+          is_active: boolean;
+        }>(
+          'SELECT id, email, password_hash, role, is_active FROM users WHERE id = $1',
+          [userId],
+        );
+        const user = userRes.rows[0];
+        if (!user || !user.is_active) {
+          throw new UnauthorizedError('User not found or inactive');
+        }
+        if (!(await verifyPassword(user.password_hash, currentPassword))) {
+          await recordAuditLog(pool, {
+            actorId: userId,
+            actorRole: user.role,
+            action: 'AUTH_PASSWORD_CHANGE_FAILED',
+            resourceType: 'user',
+            resourceId: userId,
+            ipAddress,
+          });
+          throw new UnauthorizedError('Current password is incorrect', 'INVALID_CREDENTIALS');
+        }
+
+        validatePasswordStrength(newPassword, { email: user.email });
+        const newHash = await hashPassword(newPassword);
+        const currentHash = currentRawToken ? hashRefreshToken(currentRawToken) : null;
+
+        const revokedOthersCount = await withTransaction(pool, async (client) => {
+          await client.query(
+            `UPDATE users SET password_hash = $1, updated_at = now() WHERE id = $2`,
+            [newHash, userId],
+          );
+
+          const upd = currentHash
+            ? await client.query(
+                `UPDATE refresh_tokens SET revoked_at = now()
+                 WHERE user_id = $1 AND revoked_at IS NULL AND token_hash <> $2`,
+                [userId, currentHash],
+              )
+            : await client.query(
+                `UPDATE refresh_tokens SET revoked_at = now()
+                 WHERE user_id = $1 AND revoked_at IS NULL`,
+                [userId],
+              );
+
+          await recordAuditLog(client, {
+            actorId: userId,
+            actorRole: user.role,
+            action: 'AUTH_PASSWORD_CHANGED',
+            resourceType: 'user',
+            resourceId: userId,
+            ipAddress,
+            metadata: { revokedOtherSessions: upd.rowCount ?? 0 },
+          });
+
+          return upd.rowCount ?? 0;
+        });
+
+        return { changed: true, revokedOtherSessions: revokedOthersCount };
       },
     };
   }

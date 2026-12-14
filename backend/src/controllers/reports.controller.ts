@@ -1,5 +1,6 @@
 import { NextFunction, Request, Response } from 'express';
 import { AppError } from '../lib/errors.js';
+import { sanitizeUploadFilename } from '../lib/storage.js';
 import { createReportsService } from '../services/reports.service.js';
 
 export function createReportsController(service: ReturnType<typeof createReportsService>) {
@@ -45,6 +46,24 @@ export function createReportsController(service: ReturnType<typeof createReports
       }
     },
 
+    async listPatientReportsForDoctor(req: Request, res: Response, next: NextFunction) {
+      try {
+        const q = req.query as Record<string, unknown>;
+        const result = await service.listPatientReportsForDoctor(
+          req.user!.id,
+          String(req.params.patientId),
+          {
+            page: typeof q.page === 'number' ? q.page : undefined,
+            limit: typeof q.limit === 'number' ? q.limit : undefined,
+          },
+          req.ip,
+        );
+        res.status(200).json(result);
+      } catch (err) {
+        next(err);
+      }
+    },
+
     async issueSignedDownloadUrl(req: Request, res: Response, next: NextFunction) {
       try {
         const result = await service.issueSignedDownloadUrl(
@@ -66,8 +85,10 @@ export function createReportsController(service: ReturnType<typeof createReports
           token,
           req.ip,
         );
+        const safeName = sanitizeUploadFilename(result.originalName);
         res.setHeader('Content-Type', result.mimeType);
-        res.setHeader('Content-Disposition', `inline; filename="${result.originalName}"`);
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('Content-Disposition', `attachment; filename="${safeName}"`);
         res.setHeader('Cache-Control', 'private, no-store');
         res.status(200).send(result.buffer);
       } catch (err) {

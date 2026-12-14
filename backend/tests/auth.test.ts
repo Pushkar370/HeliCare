@@ -46,12 +46,23 @@ describe('Auth lifecycle, refresh rotation + reuse detection, and CSRF protectio
     expect(badRes.status).toBe(400);
     expect(badRes.body.error.code).toBe('VALIDATION_ERROR');
 
+    const roleEscRes = await request(app).post('/api/auth/register').send({
+      email: 'riya.sharma@patient.example',
+      password: 'StrongPassword123!',
+      fullName: 'Riya Sharma',
+      dateOfBirth: '1995-03-10',
+      role: 'admin',
+      acceptDataProcessing: true,
+      acceptTelehealthTerms: true,
+    });
+    expect(roleEscRes.status).toBe(400);
+    expect(roleEscRes.body.error.code).toBe('VALIDATION_ERROR');
+
     const okRes = await request(app).post('/api/auth/register').send({
       email: 'riya.sharma@patient.example',
       password: 'StrongPassword123!',
       fullName: 'Riya Sharma',
       dateOfBirth: '1995-03-10',
-      role: 'admin', // ignored / hardcoded to patient
       acceptDataProcessing: true,
       acceptTelehealthTerms: true,
     });

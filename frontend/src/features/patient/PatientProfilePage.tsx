@@ -24,6 +24,7 @@ import {
 } from '../../components/ui';
 import { patientApi } from '../../lib/api/endpoints';
 import { formatFriendlyDate } from '../../lib/formatDate';
+import { MfaSettingsPanel } from '../../components/shared/MfaSettingsPanel';
 
 const profileSchema = z.object({
   fullName: z.string().trim().min(2, 'Enter your full name').max(120),
@@ -233,6 +234,26 @@ export function PatientProfilePage() {
               </Button>
             </div>
           </form>
+        </CardContent>
+      </Card>
+
+      <MfaSettingsPanel />
+
+      <Card>
+        <CardContent className="p-5 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="text-body-sm font-semibold text-ink-primary">
+              Consents, Data Export &amp; Account Closure
+            </p>
+            <p className="text-caption text-ink-secondary">
+              View consent history, download a personal JSON archive, or submit correction/erasure requests.
+            </p>
+          </div>
+          <Link to="/patient/privacy">
+            <Button type="button" variant="secondary" size="sm">
+              Open Privacy &amp; Rights
+            </Button>
+          </Link>
         </CardContent>
       </Card>
     </div>

@@ -4,6 +4,13 @@ dist/
 coverage/
 *.tsbuildinfo
 
+# Test artifacts & E2E temporary state
+test-results/
+playwright-report/
+.uploads-e2e/
+.uploads/
+e2e/.state.json
+
 # Local environment & database state
 .env
 .env.*

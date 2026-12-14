@@ -125,6 +125,7 @@ export function createAppointmentsRoutes(
         status: statusEnum.optional(),
         doctorId: z.string().uuid().optional(),
         patientId: z.string().uuid().optional(),
+        date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
         page: z.coerce.number().int().min(1).optional(),
         limit: z.coerce.number().int().min(1).max(100).optional(),
       }),

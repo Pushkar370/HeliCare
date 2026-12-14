@@ -846,5 +846,38 @@ describe('Phase 3B & 3A-Fixes: Prescriptions, records, uploads, notifications, r
       .set('Authorization', `Bearer ${doctor1Token}`);
     expect(confirmedRecordsAllowed.status).toBe(200);
     expect(confirmedRecordsAllowed.body.records.length).toBeGreaterThanOrEqual(1);
+
+    // 5. Doctor profile read, doctor patient reports list, admin date/audit filters, and daily status breakdown
+    const docProfileRes = await request(app)
+      .get('/api/doctor/profile')
+      .set('Authorization', `Bearer ${doctor1Token}`);
+    expect(docProfileRes.status).toBe(200);
+    expect(docProfileRes.body.doctor.specialty).toBeTruthy();
+
+    const docReportsRes = await request(app)
+      .get(`/api/doctor/patients/${patient1Id}/reports`)
+      .set('Authorization', `Bearer ${doctor1Token}`);
+    expect(docReportsRes.status).toBe(200);
+    expect(docReportsRes.body.reports.length).toBeGreaterThanOrEqual(1);
+
+    const adminDateApts = await request(app)
+      .get(`/api/admin/appointments?date=2026-12-02&status=completed`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(adminDateApts.status).toBe(200);
+    expect(adminDateApts.body.appointments.length).toBeGreaterThanOrEqual(1);
+
+    const adminAuditFiltered = await request(app)
+      .get('/api/admin/audit-logs?actorRole=doctor&action=RECORD_LIST_READ')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(adminAuditFiltered.status).toBe(200);
+    expect(adminAuditFiltered.body.logs.length).toBeGreaterThanOrEqual(1);
+
+    const adminAnalytics = await request(app)
+      .get('/api/admin/analytics?days=30')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(adminAnalytics.status).toBe(200);
+    if (adminAnalytics.body.analytics.appointmentsPerDay.length > 0) {
+      expect(adminAnalytics.body.analytics.appointmentsPerDay[0].byStatus).toBeTruthy();
+    }
   });
 });

@@ -10,7 +10,11 @@ import { createLogger } from './lib/logger.js';
 import { ForbiddenError, NotFoundError } from './lib/errors.js';
 import { createAuthMiddleware } from './middleware/auth.js';
 import { createCsrfProtection } from './middleware/csrf.js';
-import { createLoginRateLimiter, createPublicReadRateLimiter } from './middleware/rateLimit.js';
+import {
+  createLoginRateLimiter,
+  createPublicReadRateLimiter,
+  createUserActionRateLimiter,
+} from './middleware/rateLimit.js';
 import { createErrorHandler } from './middleware/errorHandler.js';
 import {
   DevEmailProvider,
@@ -19,9 +23,17 @@ import {
 } from './lib/email.js';
 import {
   LocalDiskStorageProvider,
+  MalwareScanner,
+  NoopMalwareScanner,
   S3StorageAdapterStub,
   StorageProvider,
 } from './lib/storage.js';
+import {
+  DailyVideoProvider,
+  FakeVideoProvider,
+  VideoProvider,
+} from './lib/video.js';
+import { recordAuditLog } from './services/audit.service.js';
 import { ReminderScheduler } from './jobs/reminders.js';
 import { createAuthService } from './services/auth.service.js';
 import { createAccessService } from './services/access.service.js';
@@ -32,6 +44,9 @@ import { createRecordsService } from './services/records.service.js';
 import { createReportsService } from './services/reports.service.js';
 import { createNotificationsService } from './services/notifications.service.js';
 import { createAnalyticsService } from './services/analytics.service.js';
+import { createVideoService } from './services/video.service.js';
+import { createMfaService } from './services/mfa.service.js';
+import { createPrivacyService } from './services/privacy.service.js';
 import { createAuthController } from './controllers/auth.controller.js';
 import { createHealthController } from './controllers/health.controller.js';
 import { createAccessController } from './controllers/access.controller.js';
@@ -42,6 +57,9 @@ import { createRecordsController } from './controllers/records.controller.js';
 import { createReportsController } from './controllers/reports.controller.js';
 import { createNotificationsController } from './controllers/notifications.controller.js';
 import { createAnalyticsController } from './controllers/analytics.controller.js';
+import { createVideoController } from './controllers/video.controller.js';
+import { createMfaController } from './controllers/mfa.controller.js';
+import { createPrivacyController } from './controllers/privacy.controller.js';
 import { createAuthRoutes } from './routes/auth.routes.js';
 import { createHealthRoutes } from './routes/health.routes.js';
 import { createAccessRoutes } from './routes/access.routes.js';
@@ -52,11 +70,16 @@ import { createRecordsRoutes } from './routes/records.routes.js';
 import { createReportsRoutes } from './routes/reports.routes.js';
 import { createNotificationsRoutes } from './routes/notifications.routes.js';
 import { createAnalyticsRoutes } from './routes/analytics.routes.js';
+import { createVideoRoutes } from './routes/video.routes.js';
+import { createMfaRoutes } from './routes/mfa.routes.js';
+import { createPrivacyRoutes } from './routes/privacy.routes.js';
 
 export interface AppDependencies {
   emailProvider?: EmailProvider;
   storageProvider?: StorageProvider;
+  malwareScanner?: MalwareScanner;
   reminderScheduler?: ReminderScheduler;
+  videoProvider?: VideoProvider;
 }
 
 export function createApp(pool: Pool, env: AppEnv, deps: AppDependencies = {}) {
@@ -86,17 +109,73 @@ export function createApp(pool: Pool, env: AppEnv, deps: AppDependencies = {}) {
     }),
   );
 
+  // Track repeated 403s per actor/IP within a 60s window for security monitoring
+  const forbiddenTracker = new Map<string, { count: number; resetAt: number }>();
+  app.use((req, res, next) => {
+    res.on('finish', () => {
+      if (res.statusCode !== 403) return;
+      const key = `${req.user?.id ?? 'anon'}:${req.ip ?? 'unknown'}`;
+      const now = Date.now();
+      const entry = forbiddenTracker.get(key);
+      if (!entry || entry.resetAt <= now) {
+        forbiddenTracker.set(key, { count: 1, resetAt: now + 60_000 });
+        return;
+      }
+      entry.count += 1;
+      if (entry.count === 5) {
+        logger.warn(
+          {
+            requestId: req.requestId,
+            actorId: req.user?.id ?? null,
+            actorRole: req.user?.role ?? 'anonymous',
+            event: 'SECURITY_REPEATED_FORBIDDEN',
+            countInWindow: entry.count,
+          },
+          'Repeated 403 authorization failures detected',
+        );
+        void recordAuditLog(pool, {
+          actorId: req.user?.id ?? null,
+          actorRole: req.user?.role ?? 'anonymous',
+          action: 'SECURITY_REPEATED_FORBIDDEN',
+          resourceType: 'security',
+          ipAddress: req.ip,
+          metadata: { countInWindow: entry.count },
+        }).catch(() => {});
+      }
+    });
+    next();
+  });
+
   app.use(
     helmet({
+      hsts: { maxAge: 31536000, includeSubDomains: true },
+      referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
       contentSecurityPolicy: {
         directives: {
           defaultSrc: ["'self'"],
           scriptSrc: ["'self'"],
+          styleSrc: ["'self'", "'unsafe-inline'"],
+          imgSrc: ["'self'", 'data:', 'blob:'],
+          fontSrc: ["'self'", 'data:'],
+          connectSrc: ["'self'", 'https://*.daily.co', 'wss://*.daily.co'],
+          frameSrc: ["'self'", 'https://*.daily.co'],
+          mediaSrc: ["'self'", 'blob:', 'https://*.daily.co'],
           objectSrc: ["'none'"],
+          frameAncestors: ["'none'"],
+          baseUri: ["'self'"],
+          formAction: ["'self'"],
         },
       },
     }),
   );
+
+  app.use((_req, res, next) => {
+    res.setHeader(
+      'Permissions-Policy',
+      'camera=(self "https://*.daily.co"), microphone=(self "https://*.daily.co"), geolocation=(), payment=()',
+    );
+    next();
+  });
 
   const allowedOrigins = new Set(env.CORS_ORIGINS.map((o) => o.toLowerCase()));
   app.use(
@@ -133,6 +212,14 @@ export function createApp(pool: Pool, env: AppEnv, deps: AppDependencies = {}) {
       ? new S3StorageAdapterStub()
       : new LocalDiskStorageProvider(env.UPLOAD_DIR));
 
+  const malwareScanner: MalwareScanner = deps.malwareScanner ?? new NoopMalwareScanner();
+
+  const videoProvider: VideoProvider =
+    deps.videoProvider ??
+    (env.VIDEO_PROVIDER === 'daily'
+      ? new DailyVideoProvider(env.DAILY_API_KEY ?? '')
+      : new FakeVideoProvider(env.FILE_SIGNING_SECRET));
+
   const { requireAuth, requireRole } = createAuthMiddleware(pool, env.JWT_ACCESS_SECRET);
   const csrfProtection = createCsrfProtection(env.CORS_ORIGINS, env.NODE_ENV === 'production');
   const loginRateLimiter = createLoginRateLimiter(
@@ -143,20 +230,44 @@ export function createApp(pool: Pool, env: AppEnv, deps: AppDependencies = {}) {
     env.PUBLIC_RATE_LIMIT_WINDOW_MS,
     env.PUBLIC_RATE_LIMIT_MAX,
   );
+  const uploadRateLimiter = createUserActionRateLimiter(
+    env.PUBLIC_RATE_LIMIT_WINDOW_MS,
+    env.UPLOAD_RATE_LIMIT_MAX,
+    'upload',
+  );
+  const videoJoinRateLimiter = createUserActionRateLimiter(
+    env.PUBLIC_RATE_LIMIT_WINDOW_MS,
+    env.VIDEO_JOIN_RATE_LIMIT_MAX,
+    'video-join',
+  );
+  const mfaRateLimiter = createUserActionRateLimiter(
+    env.PUBLIC_RATE_LIMIT_WINDOW_MS,
+    env.MFA_RATE_LIMIT_MAX,
+    'mfa-verify',
+  );
 
   // Services
-  const authService = createAuthService(pool, env, emailProvider);
+  const mfaService = createMfaService(pool, env);
+  const authService = createAuthService(pool, env, emailProvider, mfaService);
   const accessService = createAccessService(pool);
-  const doctorsService = createDoctorsService(pool);
-  const appointmentsService = createAppointmentsService(pool, deps.reminderScheduler);
+  const doctorsService = createDoctorsService(pool, mfaService);
+  const appointmentsService = createAppointmentsService(pool, deps.reminderScheduler, {
+    graceMinutes: env.VIDEO_GRACE_MINUTES,
+  });
   const prescriptionsService = createPrescriptionsService(pool, emailProvider);
   const recordsService = createRecordsService(pool, emailProvider);
-  const reportsService = createReportsService(pool, storageProvider, env);
+  const reportsService = createReportsService(pool, storageProvider, env, malwareScanner);
   const notificationsService = createNotificationsService(pool);
   const analyticsService = createAnalyticsService(pool);
+  const videoService = createVideoService(pool, videoProvider, {
+    graceMinutes: env.VIDEO_GRACE_MINUTES,
+  });
+  const privacyService = createPrivacyService(pool, storageProvider, env, mfaService);
 
   // Controllers
   const authController = createAuthController(authService, env);
+  const mfaController = createMfaController(mfaService);
+  const privacyController = createPrivacyController(privacyService, env);
   const healthController = createHealthController(pool);
   const accessController = createAccessController(accessService);
   const doctorsController = createDoctorsController(doctorsService, env);
@@ -166,6 +277,7 @@ export function createApp(pool: Pool, env: AppEnv, deps: AppDependencies = {}) {
   const reportsController = createReportsController(reportsService);
   const notificationsController = createNotificationsController(notificationsService);
   const analyticsController = createAnalyticsController(analyticsService);
+  const videoController = createVideoController(videoService);
 
   // Routes
   const healthRouter = createHealthRoutes(healthController);
@@ -228,6 +340,7 @@ export function createApp(pool: Pool, env: AppEnv, deps: AppDependencies = {}) {
       requireAuth,
       requireRole,
       maxUploadBytes: env.MAX_UPLOAD_BYTES,
+      uploadRateLimiter,
     }),
   );
 
@@ -242,6 +355,33 @@ export function createApp(pool: Pool, env: AppEnv, deps: AppDependencies = {}) {
   app.use(
     '/api',
     createAnalyticsRoutes(analyticsController, {
+      requireAuth,
+      requireRole,
+    }),
+  );
+
+  app.use(
+    '/api',
+    createVideoRoutes(videoController, {
+      requireAuth,
+      requireRole,
+      videoJoinRateLimiter,
+    }),
+  );
+
+  app.use(
+    '/api',
+    createMfaRoutes(mfaController, authController, {
+      requireAuth,
+      requireRole,
+      mfaRateLimiter,
+      loginRateLimiter,
+    }),
+  );
+
+  app.use(
+    '/api',
+    createPrivacyRoutes(privacyController, {
       requireAuth,
       requireRole,
     }),

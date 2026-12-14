@@ -221,7 +221,12 @@ export function DesignSystemPage() {
           </div>
 
           {/* Desktop contrast audit table (md+) */}
-          <div className="hidden md:block overflow-x-auto rounded-card border border-border-hairline bg-surface shadow-card">
+          <div
+            tabIndex={0}
+            role="region"
+            aria-label="WCAG AA contrast pairings audit table"
+            className="hidden md:block overflow-x-auto rounded-card border border-border-hairline bg-surface shadow-card focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-action"
+          >
             <table className="w-full border-collapse text-left text-body-sm">
               <thead className="border-b border-border-hairline bg-subtle text-caption font-semibold text-ink-secondary">
                 <tr>

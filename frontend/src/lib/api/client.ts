@@ -50,7 +50,7 @@ async function performRefresh(): Promise<AuthResult | null> {
       return null;
     }
     const data = (await res.json()) as AuthResult;
-    memoryAccessToken = data.accessToken;
+    memoryAccessToken = data.accessToken ?? null;
     return data;
   } catch {
     memoryAccessToken = null;

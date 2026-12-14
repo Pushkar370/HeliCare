@@ -47,6 +47,15 @@ export function createDoctorsController(
       }
     },
 
+    async getOwnProfile(req: Request, res: Response, next: NextFunction) {
+      try {
+        const doctor = await service.getOwnProfile(req.user!.id);
+        res.status(200).json({ doctor });
+      } catch (err) {
+        next(err);
+      }
+    },
+
     async updateOwnProfile(req: Request, res: Response, next: NextFunction) {
       try {
         const doctor = await service.updateOwnProfile(req.user!.id, req.body, req.ip);
@@ -143,6 +152,8 @@ export function createDoctorsController(
           req.user!.id,
           String(req.params.doctorId),
           req.body.isActive,
+          typeof req.body.currentPassword === 'string' ? req.body.currentPassword : undefined,
+          typeof req.body.totpCode === 'string' ? req.body.totpCode : undefined,
           req.ip,
         );
         res.status(200).json(result);

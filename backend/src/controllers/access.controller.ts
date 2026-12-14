@@ -55,6 +55,8 @@ export function createAccessController(accessService: ReturnType<typeof createAc
           {
             page: typeof q.page === 'number' ? q.page : undefined,
             limit: typeof q.limit === 'number' ? q.limit : undefined,
+            action: typeof q.action === 'string' ? q.action : undefined,
+            actorRole: typeof q.actorRole === 'string' ? q.actorRole : undefined,
           },
           req.ip,
         );

@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { ArrowLeft, CalendarClock, Clock, Info, XCircle } from 'lucide-react';
+import { ArrowLeft, CalendarClock, Clock, Info, Video, XCircle } from 'lucide-react';
 import {
   Badge,
   Button,
@@ -174,34 +174,44 @@ export function AppointmentDetailPage() {
             <CardDescription>{apt.specialty ?? 'Consultation'}</CardDescription>
           </div>
 
-          {isModifiableStatus && (
-            <div className="flex flex-wrap gap-2">
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={!canModify}
-                onClick={() => {
-                  setModalError(null);
-                  setRescheduleOpen(true);
-                }}
-              >
-                <CalendarClock className="h-4 w-4" aria-hidden="true" />
-                Reschedule
-              </Button>
-              <Button
-                variant="danger"
-                size="sm"
-                disabled={!canModify}
-                onClick={() => {
-                  setModalError(null);
-                  setCancelOpen(true);
-                }}
-              >
-                <XCircle className="h-4 w-4" aria-hidden="true" />
-                Cancel visit
-              </Button>
-            </div>
-          )}
+          <div className="flex flex-wrap gap-2">
+            {apt.mode === 'video' && ['booked', 'confirmed', 'in_progress'].includes(apt.status) && (
+              <Link to={`/patient/appointments/${apt.id}/call`}>
+                <Button variant="pine" size="sm">
+                  <Video className="h-4 w-4" aria-hidden="true" />
+                  Join video call
+                </Button>
+              </Link>
+            )}
+            {isModifiableStatus && (
+              <>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={!canModify}
+                  onClick={() => {
+                    setModalError(null);
+                    setRescheduleOpen(true);
+                  }}
+                >
+                  <CalendarClock className="h-4 w-4" aria-hidden="true" />
+                  Reschedule
+                </Button>
+                <Button
+                  variant="danger"
+                  size="sm"
+                  disabled={!canModify}
+                  onClick={() => {
+                    setModalError(null);
+                    setCancelOpen(true);
+                  }}
+                >
+                  <XCircle className="h-4 w-4" aria-hidden="true" />
+                  Cancel visit
+                </Button>
+              </>
+            )}
+          </div>
         </CardHeader>
 
         <CardContent className="space-y-5">

@@ -1,11 +1,17 @@
 import { Pool, PoolClient, QueryResult, QueryResultRow } from 'pg';
 
-export function createDbPool(connectionString: string): Pool {
+export interface DbPoolOptions {
+  ssl?: boolean;
+  max?: number;
+}
+
+export function createDbPool(connectionString: string, options: DbPoolOptions = {}): Pool {
   return new Pool({
     connectionString,
-    max: 10,
+    max: options.max ?? 10,
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 5_000,
+    ...(options.ssl ? { ssl: { rejectUnauthorized: true } } : {}),
   });
 }
 

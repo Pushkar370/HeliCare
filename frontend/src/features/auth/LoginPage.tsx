@@ -3,9 +3,10 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { AlertCircle } from 'lucide-react';
+import { AlertCircle, KeyRound } from 'lucide-react';
 import { useAuth } from '../../app/AuthContext';
 import { getHomePathForRole } from '../../app/RouteGuards';
+import { AuthUser } from '../../lib/api/types';
 import { Button, Input, getErrorMessage, useToast } from '../../components/ui';
 import { AuthShell } from './AuthShell';
 
@@ -17,11 +18,18 @@ const loginSchema = z.object({
 type LoginFormValues = z.infer<typeof loginSchema>;
 
 export function LoginPage() {
-  const { login, sessionExpired, clearSessionExpired } = useAuth();
+  const { login, completeMfaLogin, sessionExpired, clearSessionExpired } = useAuth();
   const { pushToast } = useToast();
   const navigate = useNavigate();
   const location = useLocation();
   const [serverError, setServerError] = useState<string | null>(null);
+
+  const [mfaChallenge, setMfaChallenge] = useState<{
+    token: string;
+    user: AuthUser;
+  } | null>(null);
+  const [mfaCode, setMfaCode] = useState('');
+  const [mfaSubmitting, setMfaSubmitting] = useState(false);
 
   const fromPath = (location.state as { from?: string } | null)?.from;
 
@@ -35,23 +43,110 @@ export function LoginPage() {
     defaultValues: { email: '', password: '' },
   });
 
+  const navigateAfterAuth = (user: AuthUser) => {
+    if (user.mfaSetupRequired) {
+      pushToast({
+        tone: 'warning',
+        title: 'Two-factor setup required',
+        description: 'Please enroll your authenticator app to secure your account.',
+      });
+      navigate(user.role === 'admin' ? '/admin/security' : '/doctor/profile#mfa', {
+        replace: true,
+      });
+      return;
+    }
+
+    pushToast({
+      tone: 'success',
+      title: `Welcome back, ${user.fullName}`,
+    });
+    const defaultHome = getHomePathForRole(user.role);
+    const target = fromPath && fromPath.startsWith(`/${user.role}`) ? fromPath : defaultHome;
+    navigate(target, { replace: true });
+  };
+
   const onSubmit = async (values: LoginFormValues) => {
     setServerError(null);
     clearSessionExpired();
     try {
-      const user = await login(values.email, values.password);
-      pushToast({
-        tone: 'success',
-        title: `Welcome back, ${user.fullName}`,
-      });
-      const defaultHome = getHomePathForRole(user.role);
-      const target =
-        fromPath && fromPath.startsWith(`/${user.role}`) ? fromPath : defaultHome;
-      navigate(target, { replace: true });
+      const outcome = await login(values.email, values.password);
+      if (outcome.mfaRequired) {
+        setMfaChallenge({ token: outcome.mfaChallengeToken, user: outcome.user });
+        setMfaCode('');
+        return;
+      }
+      navigateAfterAuth(outcome.user);
     } catch (err) {
       setServerError(getErrorMessage(err));
     }
   };
+
+  const handleMfaSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!mfaChallenge) return;
+    setServerError(null);
+    setMfaSubmitting(true);
+    try {
+      const user = await completeMfaLogin(mfaChallenge.token, mfaCode.trim());
+      navigateAfterAuth(user);
+    } catch (err) {
+      setServerError(getErrorMessage(err));
+    } finally {
+      setMfaSubmitting(false);
+    }
+  };
+
+  if (mfaChallenge) {
+    return (
+      <AuthShell
+        title="Two-Factor Verification"
+        subtitle={`Enter the 6-digit authenticator code or a one-time recovery code for ${mfaChallenge.user.email}.`}
+        footer={
+          <button
+            type="button"
+            className="text-caption font-medium text-action hover:underline"
+            onClick={() => {
+              setMfaChallenge(null);
+              setMfaCode('');
+              setServerError(null);
+            }}
+          >
+            Back to password sign-in
+          </button>
+        }
+      >
+        <form onSubmit={(e) => void handleMfaSubmit(e)} noValidate className="space-y-4">
+          {serverError && (
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-control border border-status-danger/30 bg-status-danger-bg px-3.5 py-2.5 text-body-sm text-status-danger"
+            >
+              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+              <span>{serverError}</span>
+            </div>
+          )}
+
+          <div className="flex items-center gap-2 rounded-control border border-border-hairline bg-subtle/40 px-3.5 py-2.5 text-caption text-ink-secondary">
+            <KeyRound className="h-4 w-4 shrink-0 text-brand" aria-hidden="true" />
+            <span>TOTP or single-use recovery code required to finish signing in.</span>
+          </div>
+
+          <Input
+            label="Authenticator or recovery code"
+            autoComplete="one-time-code"
+            placeholder="123456 or ABCD-EF12"
+            required
+            value={mfaCode}
+            onChange={(e) => setMfaCode(e.target.value)}
+          />
+
+          <Button type="submit" variant="primary" className="w-full" loading={mfaSubmitting}>
+            Verify and sign in
+          </Button>
+        </form>
+      </AuthShell>
+    );
+  }
 
   return (
     <AuthShell
@@ -106,12 +201,12 @@ export function LoginPage() {
           {...register('password')}
         />
 
-        <div className="flex flex-wrap items-center justify-between gap-2 text-caption">
+        <div className="flex items-center justify-between text-caption">
           <Link to="/forgot-password" className="font-medium text-action hover:underline">
             Forgot password?
           </Link>
-          <Link to="/verify-email" className="font-medium text-ink-secondary hover:text-ink-primary">
-            Verify email address
+          <Link to="/verify-email" className="text-ink-secondary hover:text-ink-primary">
+            Verify email
           </Link>
         </div>
 
@@ -120,16 +215,29 @@ export function LoginPage() {
         </Button>
 
         <div className="border-t border-border-hairline pt-4">
-          <button
-            type="button"
-            onClick={() => {
-              setValue('email', 'aarav.patel@patient.example', { shouldValidate: true });
-              setValue('password', 'DemoPass!2026', { shouldValidate: true });
-            }}
-            className="text-caption font-medium text-ink-secondary hover:text-action underline"
-          >
-            Use synthetic demo patient credentials
-          </button>
+          <p className="text-caption font-medium text-ink-secondary mb-2">
+            Demo synthetic accounts (password: <code className="font-mono">DemoPass!2026</code>)
+          </p>
+          <div className="grid grid-cols-3 gap-2">
+            {[
+              { label: 'Patient', email: 'aarav.patel@patient.example' },
+              { label: 'Doctor', email: 'dr.ananya@clinic.example' },
+              { label: 'Admin', email: 'ops.admin@clinic.example' },
+            ].map((demo) => (
+              <Button
+                key={demo.label}
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setValue('email', demo.email);
+                  setValue('password', 'DemoPass!2026');
+                }}
+              >
+                {demo.label}
+              </Button>
+            ))}
+          </div>
         </div>
       </form>
     </AuthShell>

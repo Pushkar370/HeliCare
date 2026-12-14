@@ -9,6 +9,29 @@ export interface StorageProvider {
   deleteObject(key: string): Promise<void>;
 }
 
+export interface MalwareScanResult {
+  clean: boolean;
+  scanner: string;
+  reason?: string;
+}
+
+export interface MalwareScanner {
+  readonly isProductionReady: boolean;
+  scan(buffer: Buffer, mimeType: string): Promise<MalwareScanResult>;
+}
+
+/**
+ * Development/test no-op malware scanner placeholder.
+ * NOT PRODUCTION-READY: must be replaced with ClamAV / cloud AV scanning before handling real patient uploads.
+ */
+export class NoopMalwareScanner implements MalwareScanner {
+  public readonly isProductionReady = false;
+
+  async scan(_buffer: Buffer, _mimeType: string): Promise<MalwareScanResult> {
+    return { clean: true, scanner: 'noop-dev-scanner' };
+  }
+}
+
 export class LocalDiskStorageProvider implements StorageProvider {
   public readonly providerName = 'local' as const;
   private readonly baseDir: string;
@@ -94,6 +117,12 @@ export function validateMagicBytes(
   return null;
 }
 
+export function sanitizeUploadFilename(originalName: string): string {
+  const base = path.posix.basename(originalName.replace(/\\/g, '/'));
+  const clean = base.replace(/[^a-zA-Z0-9._-]/g, '_').replace(/^\.+/, '').slice(0, 120);
+  return clean || 'medical-report';
+}
+
 export function buildRandomStorageKey(mime: AllowedReportMime): string {
   return `reports/${crypto.randomUUID()}${EXT_BY_MIME[mime]}`;
 }
@@ -124,25 +153,13 @@ export function verifyReportDownloadToken(
 
   try {
     const parsed = JSON.parse(Buffer.from(data, 'base64url').toString('utf8')) as {
-      reportId?: string;
-      userId?: string;
-      expiresAtMs?: number;
+      reportId: string;
+      userId: string;
+      expiresAtMs: number;
     };
-    if (
-      typeof parsed.reportId !== 'string' ||
-      typeof parsed.userId !== 'string' ||
-      typeof parsed.expiresAtMs !== 'number'
-    ) {
-      return null;
-    }
-    if (Date.now() > parsed.expiresAtMs) {
-      return null;
-    }
-    return {
-      reportId: parsed.reportId,
-      userId: parsed.userId,
-      expiresAtMs: parsed.expiresAtMs,
-    };
+    if (!parsed.reportId || !parsed.userId || !parsed.expiresAtMs) return null;
+    if (Date.now() > parsed.expiresAtMs) return null;
+    return parsed;
   } catch {
     return null;
   }

@@ -164,7 +164,12 @@ export function Table<T>({
       </div>
 
       {/* Desktop Semantic Table (md+) */}
-      <div className="hidden md:block w-full overflow-x-auto">
+      <div
+        tabIndex={0}
+        role="region"
+        aria-label={caption}
+        className="hidden md:block w-full overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-action"
+      >
         <table className="w-full border-collapse text-left">
           <caption className="sr-only">{caption}</caption>
           <thead className="border-b border-border-hairline bg-subtle">

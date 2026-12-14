@@ -37,11 +37,14 @@ describe('Database migrations, GiST slot constraints, and append-only audit_logs
         'consents',
         'notifications',
         'audit_logs',
+        'video_rooms',
+        'mfa_recovery_codes',
+        'patient_data_requests',
       ]),
     );
 
-    // Roll back all three migrations down cleanly
-    await ctx.runMigrations('down', 3);
+    // Roll back all seven migrations down cleanly
+    await ctx.runMigrations('down', 7);
 
     const tablesDown = await ctx.pool.query<{ table_name: string }>(
       `SELECT table_name FROM information_schema.tables

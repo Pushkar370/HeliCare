@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import React, { useId, useRef } from 'react';
 import { AlertCircle, Calendar, Clock, Loader2 } from 'lucide-react';
 import { cn } from '../../lib/cn';
 import { Skeleton } from './Skeleton';
@@ -112,6 +112,31 @@ export function TimeSlotPicker({
   className,
 }: TimeSlotPickerProps) {
   const groupId = useId();
+  const btnRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
+  const handleKeyDown = (idx: number, event: React.KeyboardEvent<HTMLButtonElement>) => {
+    const enabledIndices = slots
+      .map((s, i) => (!disabled && s.available ? i : -1))
+      .filter((i) => i >= 0);
+    if (enabledIndices.length === 0) return;
+
+    const currentPos = enabledIndices.indexOf(idx);
+    let nextIdx: number | undefined;
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+      nextIdx = enabledIndices[(currentPos + 1) % enabledIndices.length];
+    } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+      nextIdx = enabledIndices[(currentPos - 1 + enabledIndices.length) % enabledIndices.length];
+    } else if (event.key === 'Home') {
+      nextIdx = enabledIndices[0];
+    } else if (event.key === 'End') {
+      nextIdx = enabledIndices[enabledIndices.length - 1];
+    }
+
+    if (nextIdx !== undefined) {
+      event.preventDefault();
+      btnRefs.current[nextIdx]?.focus();
+    }
+  };
 
   return (
     <div className={cn('flex flex-col gap-2', className)} role="group" aria-labelledby={groupId}>
@@ -136,16 +161,20 @@ export function TimeSlotPicker({
         </div>
       ) : (
         <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
-          {slots.map((slot) => {
+          {slots.map((slot, idx) => {
             const isSelected = selectedId === slot.id;
             const slotDisabled = disabled || !slot.available;
             return (
               <button
                 key={slot.id}
+                ref={(el) => {
+                  btnRefs.current[idx] = el;
+                }}
                 type="button"
                 disabled={slotDisabled}
                 aria-pressed={isSelected}
                 onClick={() => onSelect(slot.id)}
+                onKeyDown={(e) => handleKeyDown(idx, e)}
                 className={cn(
                   'hc-press h-9 rounded-btn border px-2 font-mono text-caption font-medium tabular-nums',
                   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-action',

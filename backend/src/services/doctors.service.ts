@@ -1,6 +1,6 @@
 import { Pool } from 'pg';
 import { withTransaction } from '../db/pool.js';
-import { AppError, ConflictError, NotFoundError } from '../lib/errors.js';
+import { AppError, ConflictError, ForbiddenError, NotFoundError } from '../lib/errors.js';
 import {
   addDaysToIstDate,
   istDateTimeToUtc,
@@ -8,9 +8,10 @@ import {
   timeStrToMinutes,
 } from '../lib/istTime.js';
 import { buildPaginationMeta, normalizePagination } from '../lib/pagination.js';
-import { hashPassword } from '../lib/password.js';
+import { hashPassword, verifyPassword } from '../lib/password.js';
 import { generateRefreshToken, hashRefreshToken } from '../lib/tokens.js';
 import { recordAuditLog } from './audit.service.js';
+import { createMfaService } from './mfa.service.js';
 import crypto from 'node:crypto';
 
 export const MIN_BOOKING_LEAD_MINUTES = 30;
@@ -37,7 +38,10 @@ export interface AvailabilityRuleInput {
   isActive?: boolean;
 }
 
-export function createDoctorsService(pool: Pool) {
+export function createDoctorsService(
+  pool: Pool,
+  mfaService?: ReturnType<typeof createMfaService>,
+) {
   return {
     async adminCreateDoctorWithInvite(
       adminId: string,
@@ -211,8 +215,47 @@ export function createDoctorsService(pool: Pool) {
       adminId: string,
       doctorId: string,
       isActive: boolean,
+      currentPassword?: string,
+      totpCode?: string,
       ipAddress?: string,
     ) {
+      if (!isActive) {
+        if (mfaService) {
+          await mfaService.assertAdminSensitiveReauth(
+            adminId,
+            currentPassword,
+            totpCode,
+            ipAddress,
+            'DOCTOR_DEACTIVATED',
+          );
+        } else {
+          const adminRes = await pool.query<{ password_hash: string }>(
+            `SELECT password_hash FROM users WHERE id = $1 AND role = 'admin'`,
+            [adminId],
+          );
+          const adminHash = adminRes.rows[0]?.password_hash;
+          if (
+            !currentPassword ||
+            !adminHash ||
+            !(await verifyPassword(adminHash, currentPassword))
+          ) {
+            await recordAuditLog(pool, {
+              actorId: adminId,
+              actorRole: 'admin',
+              action: 'ADMIN_REAUTH_FAILED',
+              resourceType: 'doctor',
+              resourceId: doctorId,
+              ipAddress,
+              metadata: { targetAction: 'DOCTOR_DEACTIVATED' },
+            });
+            throw new ForbiddenError(
+              'Administrator password re-authentication is required to deactivate a clinician account.',
+              'REAUTH_REQUIRED',
+            );
+          }
+        }
+      }
+
       const res = await withTransaction(pool, async (client) => {
         const check = await client.query('SELECT user_id FROM doctor_profiles WHERE user_id = $1', [
           doctorId,
@@ -352,6 +395,49 @@ export function createDoctorsService(pool: Pool) {
         consultationFeeInr: r.consultation_fee_inr,
         languages: r.languages,
         bio: r.bio,
+      };
+    },
+
+    async getOwnProfile(doctorId: string) {
+      const res = await pool.query<{
+        id: string;
+        email: string;
+        full_name: string;
+        is_active: boolean;
+        specialty: string;
+        qualifications: string;
+        license_number: string;
+        experience_years: number;
+        consultation_fee_inr: number;
+        languages: string[];
+        bio: string;
+        is_verified: boolean;
+      }>(
+        `SELECT u.id, u.email, u.full_name, u.is_active,
+                d.specialty, d.qualifications, d.license_number,
+                d.experience_years, d.consultation_fee_inr, d.languages, d.bio, d.is_verified
+         FROM doctor_profiles d
+         JOIN users u ON u.id = d.user_id
+         WHERE d.user_id = $1`,
+        [doctorId],
+      );
+      const r = res.rows[0];
+      if (!r) {
+        throw new NotFoundError('Doctor profile not found');
+      }
+      return {
+        id: r.id,
+        email: r.email,
+        fullName: r.full_name,
+        isActive: r.is_active,
+        specialty: r.specialty,
+        qualifications: r.qualifications,
+        licenseNumber: r.license_number,
+        experienceYears: r.experience_years,
+        consultationFeeInr: r.consultation_fee_inr,
+        languages: r.languages,
+        bio: r.bio,
+        isVerified: r.is_verified,
       };
     },
 

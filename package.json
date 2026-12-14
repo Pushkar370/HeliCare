@@ -14,6 +14,16 @@
     "seed": "npm --prefix backend run seed",
     "typecheck": "npm run typecheck --workspaces",
     "build": "npm run build --workspaces",
-    "test:backend": "npm --prefix backend test"
+    "test:backend": "npm --prefix backend test",
+    "test:unit": "npm --prefix backend run test:coverage && npm --prefix frontend run test:coverage",
+    "test:e2e": "npm run build && npx playwright test --project=e2e",
+    "test:a11y": "npm run build && npx playwright test --project=a11y",
+    "test:load": "npm --prefix backend run build && node scripts/load-test.mjs",
+    "test:all": "npm run typecheck && npm run build && npm run test:unit && npm run test:load && npm run test:e2e && npm run test:a11y",
+    "security:secrets": "node scripts/secret-scan.mjs"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.66.0"
   }
 }

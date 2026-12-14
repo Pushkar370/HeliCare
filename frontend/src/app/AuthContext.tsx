@@ -14,7 +14,11 @@ interface AuthContextValue {
   isLoading: boolean;
   sessionExpired: boolean;
   clearSessionExpired: () => void;
-  login: (email: string, password: string) => Promise<AuthUser>;
+  login: (
+    email: string,
+    password: string,
+  ) => Promise<{ mfaRequired: true; mfaChallengeToken: string; user: AuthUser } | { mfaRequired: false; user: AuthUser }>;
+  completeMfaLogin: (challengeToken: string, code: string) => Promise<AuthUser>;
   register: (payload: {
     email: string;
     password: string;
@@ -54,6 +58,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               fullName: meRes.user.fullName,
               role: meRes.user.role,
               emailVerified: meRes.user.emailVerified,
+              mfaEnabled: meRes.user.mfaEnabled,
+              mfaSetupRequired: meRes.user.mfaSetupRequired,
             });
           }
         } catch {
@@ -89,6 +95,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const login = useCallback(
     async (email: string, password: string) => {
       const res = await authApi.login({ email, password });
+      if (res.mfaRequired && res.mfaChallengeToken) {
+        return {
+          mfaRequired: true as const,
+          mfaChallengeToken: res.mfaChallengeToken,
+          user: res.user,
+        };
+      }
+      setAccessToken(res.accessToken ?? null);
+      setSessionExpired(false);
+      queryClient.clear();
+      setUser(res.user);
+      return {
+        mfaRequired: false as const,
+        user: res.user,
+      };
+    },
+    [queryClient],
+  );
+
+  const completeMfaLogin = useCallback(
+    async (challengeToken: string, code: string) => {
+      const res = await authApi.completeMfaLogin({ challengeToken, code });
       setAccessToken(res.accessToken);
       setSessionExpired(false);
       queryClient.clear();
@@ -109,7 +137,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       acceptTelehealthTerms: true;
     }) => {
       const res = await authApi.register(payload);
-      setAccessToken(res.accessToken);
+      setAccessToken(res.accessToken ?? null);
       setSessionExpired(false);
       queryClient.clear();
       setUser(res.user);
@@ -140,6 +168,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         fullName: res.user.fullName,
         role: res.user.role,
         emailVerified: res.user.emailVerified,
+        mfaEnabled: res.user.mfaEnabled,
+        mfaSetupRequired: res.user.mfaSetupRequired,
       });
     } catch {
       // Leave session handling to API client
@@ -156,6 +186,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         sessionExpired,
         clearSessionExpired,
         login,
+        completeMfaLogin,
         register,
         logout,
         refreshUser,

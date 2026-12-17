@@ -99,27 +99,110 @@ export class ResendEmailProvider implements EmailProvider {
   }
 }
 
+export class NoopEmailProvider implements EmailProvider {
+  public readonly sent: EmailMessage[] = [];
+
+  async send(message: EmailMessage): Promise<void> {
+    this.sent.push(message);
+  }
+}
+
+export class GuardedEmailProvider implements EmailProvider {
+  private readonly inner: EmailProvider;
+  private readonly perUserMax: number;
+  private readonly globalMax: number;
+  private readonly windowMs: number;
+  private readonly logger?: Logger;
+  private globalCount = 0;
+  private globalResetAt = 0;
+  private readonly perRecipient = new Map<string, { count: number; resetAt: number }>();
+
+  constructor(
+    inner: EmailProvider,
+    options: { perUserMax?: number; globalMax?: number; windowMs?: number; logger?: Logger } = {},
+  ) {
+    this.inner = inner;
+    this.perUserMax = options.perUserMax ?? 10;
+    this.globalMax = options.globalMax ?? 100;
+    this.windowMs = options.windowMs ?? 3_600_000;
+    this.logger = options.logger;
+  }
+
+  async send(message: EmailMessage): Promise<void> {
+    const now = Date.now();
+    if (now >= this.globalResetAt) {
+      this.globalCount = 0;
+      this.globalResetAt = now + this.windowMs;
+    }
+
+    const recipientKey = message.to.trim().toLowerCase();
+    const rec = this.perRecipient.get(recipientKey);
+    const activeRec = !rec || now >= rec.resetAt ? { count: 0, resetAt: now + this.windowMs } : rec;
+
+    if (this.globalCount >= this.globalMax || activeRec.count >= this.perUserMax) {
+      this.logger?.warn(
+        {
+          event: 'EMAIL_COST_GUARD_SUPPRESSED',
+          recipientDomain: recipientKey.split('@')[1] ?? 'unknown',
+          globalCount: this.globalCount,
+          perRecipientCount: activeRec.count,
+        },
+        'Email send suppressed by cost guard cap',
+      );
+      return;
+    }
+
+    this.globalCount += 1;
+    activeRec.count += 1;
+    this.perRecipient.set(recipientKey, activeRec);
+
+    await this.inner.send(message);
+  }
+}
+
 export function buildEmailProviderFromEnv(
   env: {
-    EMAIL_PROVIDER: 'console' | 'file' | 'resend';
+    APP_ENV?: 'local' | 'demo' | 'staging' | 'production';
+    EMAIL_PROVIDER: 'console' | 'file' | 'noop' | 'resend';
     RESEND_API_KEY?: string;
     EMAIL_FROM?: string;
     RESEND_API_URL?: string;
+    EMAIL_SEND_USER_RATE_LIMIT_MAX?: number;
+    EMAIL_SEND_GLOBAL_RATE_LIMIT_MAX?: number;
   },
   logger?: Logger,
 ): EmailProvider {
+  // Demo environments must never dispatch real external emails
+  if (env.APP_ENV === 'demo') {
+    return env.EMAIL_PROVIDER === 'noop'
+      ? new NoopEmailProvider()
+      : new DevEmailProvider({ logger });
+  }
+
+  const baseProvider =
+    env.EMAIL_PROVIDER === 'resend'
+      ? new ResendEmailProvider({
+          apiKey: env.RESEND_API_KEY ?? '',
+          from: env.EMAIL_FROM ?? '',
+          apiUrl: env.RESEND_API_URL,
+          logger,
+        })
+      : env.EMAIL_PROVIDER === 'noop'
+        ? new NoopEmailProvider()
+        : new DevEmailProvider({
+            logger,
+            logFilePath: env.EMAIL_PROVIDER === 'file' ? '.uploads/dev-emails.log' : undefined,
+          });
+
   if (env.EMAIL_PROVIDER === 'resend') {
-    return new ResendEmailProvider({
-      apiKey: env.RESEND_API_KEY ?? '',
-      from: env.EMAIL_FROM ?? '',
-      apiUrl: env.RESEND_API_URL,
+    return new GuardedEmailProvider(baseProvider, {
+      perUserMax: env.EMAIL_SEND_USER_RATE_LIMIT_MAX ?? 10,
+      globalMax: env.EMAIL_SEND_GLOBAL_RATE_LIMIT_MAX ?? 100,
       logger,
     });
   }
-  return new DevEmailProvider({
-    logger,
-    logFilePath: env.EMAIL_PROVIDER === 'file' ? '.uploads/dev-emails.log' : undefined,
-  });
+
+  return baseProvider;
 }
 
 // Generic non-PHI email builders — NEVER include medication names, diagnoses, or clinical notes.

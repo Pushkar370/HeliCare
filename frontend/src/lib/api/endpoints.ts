@@ -30,8 +30,10 @@ import {
   Prescription,
   PublicDoctor,
   RecordType,
+  SystemHealthSnapshot,
   VideoJoinResponse,
   VideoRoomStatus,
+  HealthRuntimeStatus,
 } from './types';
 
 function toQuery(params: Record<string, string | number | boolean | undefined>): string {
@@ -687,6 +689,30 @@ export const adminApi = {
 
   getAnalytics(days = 30) {
     return apiRequest<{ analytics: AdminAnalytics }>(`/api/admin/analytics${toQuery({ days })}`);
+  },
+
+  getSystemHealth() {
+    return apiRequest<{ system: SystemHealthSnapshot }>('/api/admin/system-health');
+  },
+};
+
+export const demoApi = {
+  login(role: 'patient' | 'doctor' | 'admin') {
+    return apiRequest<{ accessToken: string; user: AuthResult['user']; demo: true }>('/api/demo/login', {
+      method: 'POST',
+      body: { role },
+      skipAuth: true,
+      skipAutoRefresh: true,
+    });
+  },
+};
+
+export const healthApi = {
+  status() {
+    return apiRequest<HealthRuntimeStatus>('/api/health', {
+      skipAuth: true,
+      skipAutoRefresh: true,
+    });
   },
 };
 

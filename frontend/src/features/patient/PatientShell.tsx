@@ -19,7 +19,7 @@ import { formatIstShortDateTime } from '../../lib/formatDate';
 import { cn } from '../../lib/cn';
 
 export function PatientShell() {
-  const { user, logout } = useAuth();
+  const { user, logout, isDemoMode } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const queryClient = useQueryClient();
@@ -196,7 +196,21 @@ export function PatientShell() {
         navigate('/patient/profile');
       }}
       onLogout={handleLogout}
-      banner={verificationBanner}
+      banner={
+        isDemoMode || verificationBanner ? (
+          <div className="space-y-2">
+            {isDemoMode && (
+              <div
+                role="status"
+                className="rounded-control border border-border-hairline bg-[#FDF3DF] px-4 py-2 text-center text-caption font-semibold text-[#1C2622]"
+              >
+                Demo - synthetic data - resets daily
+              </div>
+            )}
+            {verificationBanner}
+          </div>
+        ) : undefined
+      }
     >
       <div
         key={location.pathname.endsWith('/call') ? 'patient-call-static' : location.pathname}

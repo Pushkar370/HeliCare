@@ -408,3 +408,51 @@ export interface LegalNoticeResponse {
     clinicalAnonymization: number;
   };
 }
+
+export interface HealthRuntimeStatus {
+  status: string;
+  service: string;
+  environment?: 'local' | 'demo' | 'staging' | 'production';
+  demo?: boolean;
+  videoSimulated?: boolean;
+  timestamp: string;
+}
+
+export interface SystemHealthSnapshot {
+  version: {
+    appVersion: string;
+    gitSha: string;
+    environment: 'local' | 'demo' | 'staging' | 'production';
+    nodeVersion: string;
+    uptimeSeconds: number;
+  };
+  database: {
+    connected: boolean;
+    poolTotal: number;
+    poolIdle: number;
+    poolWaiting: number;
+    poolMax: number;
+  };
+  jobs: {
+    workerEnabled: boolean;
+    ready: boolean;
+    queueDepth: Record<string, { created: number; retry: number; active: number; failed: number }>;
+    totalQueued: number;
+    failedJobsCount: number;
+    lastReminderRunAt: string | null;
+    lastTokenCleanupRunAt: string | null;
+    lastRetentionRunAt: string | null;
+    lastRetentionStatus: 'idle' | 'ok' | 'error';
+    lastDemoResetAt: string | null;
+  };
+  observability: {
+    logLevel: string;
+    sentryEnabled: boolean;
+    sentryRegion: string | null;
+    rateLimitStore: 'memory' | 'postgres';
+    storageProvider: 'local' | 's3';
+    emailProvider: string;
+    videoProvider: 'fake' | 'daily';
+    malwareScannerConfigured: boolean;
+  };
+}

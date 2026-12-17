@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { useGSAP } from '@gsap/react';
@@ -17,7 +17,8 @@ import {
   X,
 } from 'lucide-react';
 import { BrandMark } from '../components/layouts/BrandMark';
-import { Button, Card, CardContent, Tabs } from '../components/ui';
+import { Button, Card, CardContent, Tabs, useToast } from '../components/ui';
+import { useAuth } from '../app/AuthContext';
 import { LandingFaq } from '../features/landing/LandingFaq';
 import {
   AdminRolePreview,
@@ -103,9 +104,29 @@ const ARCHITECTURE_NOTES = [
 export function LandingPage() {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const lenisRef = useRef<Lenis | null>(null);
+  const navigate = useNavigate();
+  const { isDemoMode, loginDemoRole } = useAuth();
+  const { pushToast } = useToast();
 
   const [mobileMenu, setMobileMenu] = useState(false);
   const [roleTab, setRoleTab] = useState('patient');
+  const [demoLoadingRole, setDemoLoadingRole] = useState<'patient' | 'doctor' | 'admin' | null>(null);
+
+  const handleDemoEnter = async (role: 'patient' | 'doctor' | 'admin') => {
+    setDemoLoadingRole(role);
+    try {
+      await loginDemoRole(role);
+      navigate(role === 'patient' ? '/patient' : role === 'doctor' ? '/doctor' : '/admin');
+    } catch (err) {
+      pushToast({
+        tone: 'error',
+        title: 'Demo login unavailable',
+        description: err instanceof Error ? err.message : 'Unable to enter demo workspace.',
+      });
+    } finally {
+      setDemoLoadingRole(null);
+    }
+  };
 
   const scrollToSection = (e: React.MouseEvent<HTMLAnchorElement>, targetId: string) => {
     setMobileMenu(false);
@@ -227,6 +248,15 @@ export function LandingPage() {
       <a href="#main-content" className="skip-link">
         Skip to main content
       </a>
+
+      {isDemoMode && (
+        <div
+          role="status"
+          className="border-b border-border-hairline bg-[#FDF3DF] px-4 py-2 text-center text-caption font-semibold text-[#1C2622]"
+        >
+          Demo - synthetic data - resets daily
+        </div>
+      )}
 
       {/* Warm Limestone Hero Band */}
       <div className="bg-canvas text-ink-primary border-b border-border-hairline">
@@ -693,20 +723,52 @@ export function LandingPage() {
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-3">
-                  <Link to="/patient">
-                    <Button variant="primary">Patient Portal</Button>
-                  </Link>
-                  <Link to="/doctor">
-                    <Button variant="secondary" leftIcon={<Stethoscope className="h-4 w-4" aria-hidden="true" />}>
-                      Doctor Workbench
-                    </Button>
-                  </Link>
-                  <Link to="/admin">
-                    <Button variant="secondary">Admin Console</Button>
-                  </Link>
-                  <Link to="/register">
-                    <Button variant="secondary">Create patient account</Button>
-                  </Link>
+                  {isDemoMode ? (
+                    <>
+                      <Button
+                        type="button"
+                        variant="primary"
+                        loading={demoLoadingRole === 'patient'}
+                        onClick={() => void handleDemoEnter('patient')}
+                      >
+                        Try as Demo Patient
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        loading={demoLoadingRole === 'doctor'}
+                        leftIcon={<Stethoscope className="h-4 w-4" aria-hidden="true" />}
+                        onClick={() => void handleDemoEnter('doctor')}
+                      >
+                        Try as Demo Doctor
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        loading={demoLoadingRole === 'admin'}
+                        onClick={() => void handleDemoEnter('admin')}
+                      >
+                        Try as Demo Admin
+                      </Button>
+                    </>
+                  ) : (
+                    <>
+                      <Link to="/patient">
+                        <Button variant="primary">Patient Portal</Button>
+                      </Link>
+                      <Link to="/doctor">
+                        <Button variant="secondary" leftIcon={<Stethoscope className="h-4 w-4" aria-hidden="true" />}>
+                          Doctor Workbench
+                        </Button>
+                      </Link>
+                      <Link to="/admin">
+                        <Button variant="secondary">Admin Console</Button>
+                      </Link>
+                      <Link to="/register">
+                        <Button variant="secondary">Create patient account</Button>
+                      </Link>
+                    </>
+                  )}
                   <Link to="/design-system">
                     <Button variant="ghost">Inspect /design-system</Button>
                   </Link>

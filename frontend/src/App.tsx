@@ -4,52 +4,139 @@ import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from './app/AuthContext';
 import { RequireAuth, RequireRole } from './app/RouteGuards';
 import { ToastProvider } from './components/ui';
-import { AcceptInvitePage } from './features/auth/AcceptInvitePage';
-import { ForcePasswordChangePage } from './features/auth/ForcePasswordChangePage';
-import { ForgotPasswordPage } from './features/auth/ForgotPasswordPage';
-import { LoginPage } from './features/auth/LoginPage';
-import { RegisterPage } from './features/auth/RegisterPage';
-import { ResetPasswordPage } from './features/auth/ResetPasswordPage';
-import { VerifyEmailPage } from './features/auth/VerifyEmailPage';
-import { AdminAppointmentsPage } from './features/admin/AdminAppointmentsPage';
-import { AdminAuditLogsPage } from './features/admin/AdminAuditLogsPage';
-import { AdminAnalyticsPage } from './features/admin/AdminAnalyticsPage';
-import { AdminDoctorsPage } from './features/admin/AdminDoctorsPage';
-import { AdminNotificationsPage } from './features/admin/AdminNotificationsPage';
-import { AdminPrivacyPage } from './features/admin/AdminPrivacyPage';
-import { AdminSecurityPage } from './features/admin/AdminSecurityPage';
-import { AdminShell } from './features/admin/AdminShell';
-import { DoctorAppointmentWorkbenchPage } from './features/doctor/DoctorAppointmentWorkbenchPage';
-import { DoctorAvailabilityPage } from './features/doctor/DoctorAvailabilityPage';
-import { DoctorNotificationsPage } from './features/doctor/DoctorNotificationsPage';
-import { DoctorPrescriptionPrintPage } from './features/doctor/DoctorPrescriptionPrintPage';
-import { DoctorPrescriptionsPage } from './features/doctor/DoctorPrescriptionsPage';
-import { DoctorProfilePage } from './features/doctor/DoctorProfilePage';
-import { DoctorSchedulePage } from './features/doctor/DoctorSchedulePage';
-import { DoctorShell } from './features/doctor/DoctorShell';
-import { DoctorVideoCallPage } from './features/video/DoctorVideoCallPage';
-import { PatientVideoCallPage } from './features/video/PatientVideoCallPage';
-import { AppointmentDetailPage } from './features/patient/AppointmentDetailPage';
-import { AppointmentsListPage } from './features/patient/AppointmentsListPage';
-import { DoctorBookingPage } from './features/patient/DoctorBookingPage';
-import { FindDoctorPage } from './features/patient/FindDoctorPage';
-import { MedicalRecordsPage } from './features/patient/MedicalRecordsPage';
-import { NotificationsPage } from './features/patient/NotificationsPage';
-import { PatientOverviewPage } from './features/patient/PatientOverviewPage';
-import { PatientPrivacyPage } from './features/patient/PatientPrivacyPage';
-import { PatientProfilePage } from './features/patient/PatientProfilePage';
-import { PatientShell } from './features/patient/PatientShell';
-import { PrescriptionDetailPage } from './features/patient/PrescriptionDetailPage';
-import { PrescriptionsPage } from './features/patient/PrescriptionsPage';
-import {
-  PrivacyPolicyPage,
-  TelehealthConsentPage,
-  TermsOfUsePage,
-} from './features/legal/LegalPages';
-import { DesignSystemPage } from './pages/DesignSystemPage';
 import { StatusErrorPage } from './pages/StatusErrorPage';
 
 const LandingPage = lazy(() => import('./pages/LandingPage'));
+const DesignSystemPage = lazy(() =>
+  import('./pages/DesignSystemPage').then((m) => ({ default: m.DesignSystemPage })),
+);
+const LoginPage = lazy(() =>
+  import('./features/auth/LoginPage').then((m) => ({ default: m.LoginPage })),
+);
+const RegisterPage = lazy(() =>
+  import('./features/auth/RegisterPage').then((m) => ({ default: m.RegisterPage })),
+);
+const VerifyEmailPage = lazy(() =>
+  import('./features/auth/VerifyEmailPage').then((m) => ({ default: m.VerifyEmailPage })),
+);
+const ForgotPasswordPage = lazy(() =>
+  import('./features/auth/ForgotPasswordPage').then((m) => ({ default: m.ForgotPasswordPage })),
+);
+const ResetPasswordPage = lazy(() =>
+  import('./features/auth/ResetPasswordPage').then((m) => ({ default: m.ResetPasswordPage })),
+);
+const AcceptInvitePage = lazy(() =>
+  import('./features/auth/AcceptInvitePage').then((m) => ({ default: m.AcceptInvitePage })),
+);
+const ForcePasswordChangePage = lazy(() =>
+  import('./features/auth/ForcePasswordChangePage').then((m) => ({ default: m.ForcePasswordChangePage })),
+);
+const PatientShell = lazy(() =>
+  import('./features/patient/PatientShell').then((m) => ({ default: m.PatientShell })),
+);
+const PatientOverviewPage = lazy(() =>
+  import('./features/patient/PatientOverviewPage').then((m) => ({ default: m.PatientOverviewPage })),
+);
+const FindDoctorPage = lazy(() =>
+  import('./features/patient/FindDoctorPage').then((m) => ({ default: m.FindDoctorPage })),
+);
+const DoctorBookingPage = lazy(() =>
+  import('./features/patient/DoctorBookingPage').then((m) => ({ default: m.DoctorBookingPage })),
+);
+const AppointmentsListPage = lazy(() =>
+  import('./features/patient/AppointmentsListPage').then((m) => ({ default: m.AppointmentsListPage })),
+);
+const AppointmentDetailPage = lazy(() =>
+  import('./features/patient/AppointmentDetailPage').then((m) => ({ default: m.AppointmentDetailPage })),
+);
+const PrescriptionsPage = lazy(() =>
+  import('./features/patient/PrescriptionsPage').then((m) => ({ default: m.PrescriptionsPage })),
+);
+const PrescriptionDetailPage = lazy(() =>
+  import('./features/patient/PrescriptionDetailPage').then((m) => ({ default: m.PrescriptionDetailPage })),
+);
+const MedicalRecordsPage = lazy(() =>
+  import('./features/patient/MedicalRecordsPage').then((m) => ({ default: m.MedicalRecordsPage })),
+);
+const PatientPrivacyPage = lazy(() =>
+  import('./features/patient/PatientPrivacyPage').then((m) => ({ default: m.PatientPrivacyPage })),
+);
+const PatientProfilePage = lazy(() =>
+  import('./features/patient/PatientProfilePage').then((m) => ({ default: m.PatientProfilePage })),
+);
+const NotificationsPage = lazy(() =>
+  import('./features/patient/NotificationsPage').then((m) => ({ default: m.NotificationsPage })),
+);
+const DoctorShell = lazy(() =>
+  import('./features/doctor/DoctorShell').then((m) => ({ default: m.DoctorShell })),
+);
+const DoctorSchedulePage = lazy(() =>
+  import('./features/doctor/DoctorSchedulePage').then((m) => ({ default: m.DoctorSchedulePage })),
+);
+const DoctorAppointmentWorkbenchPage = lazy(() =>
+  import('./features/doctor/DoctorAppointmentWorkbenchPage').then((m) => ({ default: m.DoctorAppointmentWorkbenchPage })),
+);
+const DoctorAvailabilityPage = lazy(() =>
+  import('./features/doctor/DoctorAvailabilityPage').then((m) => ({ default: m.DoctorAvailabilityPage })),
+);
+const DoctorPrescriptionsPage = lazy(() =>
+  import('./features/doctor/DoctorPrescriptionsPage').then((m) => ({ default: m.DoctorPrescriptionsPage })),
+);
+const DoctorPrescriptionPrintPage = lazy(() =>
+  import('./features/doctor/DoctorPrescriptionPrintPage').then((m) => ({ default: m.DoctorPrescriptionPrintPage })),
+);
+const DoctorProfilePage = lazy(() =>
+  import('./features/doctor/DoctorProfilePage').then((m) => ({ default: m.DoctorProfilePage })),
+);
+const DoctorNotificationsPage = lazy(() =>
+  import('./features/doctor/DoctorNotificationsPage').then((m) => ({ default: m.DoctorNotificationsPage })),
+);
+const AdminShell = lazy(() =>
+  import('./features/admin/AdminShell').then((m) => ({ default: m.AdminShell })),
+);
+const AdminDoctorsPage = lazy(() =>
+  import('./features/admin/AdminDoctorsPage').then((m) => ({ default: m.AdminDoctorsPage })),
+);
+const AdminAppointmentsPage = lazy(() =>
+  import('./features/admin/AdminAppointmentsPage').then((m) => ({ default: m.AdminAppointmentsPage })),
+);
+const AdminAuditLogsPage = lazy(() =>
+  import('./features/admin/AdminAuditLogsPage').then((m) => ({ default: m.AdminAuditLogsPage })),
+);
+const AdminPrivacyPage = lazy(() =>
+  import('./features/admin/AdminPrivacyPage').then((m) => ({ default: m.AdminPrivacyPage })),
+);
+const AdminSecurityPage = lazy(() =>
+  import('./features/admin/AdminSecurityPage').then((m) => ({ default: m.AdminSecurityPage })),
+);
+const AdminNotificationsPage = lazy(() =>
+  import('./features/admin/AdminNotificationsPage').then((m) => ({ default: m.AdminNotificationsPage })),
+);
+const PatientVideoCallPage = lazy(() =>
+  import('./features/video/PatientVideoCallPage').then((m) => ({ default: m.PatientVideoCallPage })),
+);
+const DoctorVideoCallPage = lazy(() =>
+  import('./features/video/DoctorVideoCallPage').then((m) => ({ default: m.DoctorVideoCallPage })),
+);
+const AdminAnalyticsPage = lazy(() =>
+  import('./features/admin/AdminAnalyticsPage').then((m) => ({ default: m.AdminAnalyticsPage })),
+);
+const AdminSystemHealthPage = lazy(() =>
+  import('./features/admin/AdminSystemHealthPage').then((m) => ({ default: m.AdminSystemHealthPage })),
+);
+const PrivacyPolicyPage = lazy(() =>
+  import('./features/legal/LegalPages').then((m) => ({ default: m.PrivacyPolicyPage })),
+);
+const TermsOfUsePage = lazy(() =>
+  import('./features/legal/LegalPages').then((m) => ({ default: m.TermsOfUsePage })),
+);
+const TelehealthConsentPage = lazy(() =>
+  import('./features/legal/LegalPages').then((m) => ({ default: m.TelehealthConsentPage })),
+);
+
+const RouteFallback = (
+  <div className="min-h-screen bg-canvas" aria-busy="true" aria-label="Loading view" />
+);
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -75,7 +162,8 @@ export function App() {
       <ToastProvider>
         <BrowserRouter>
           <AuthProvider>
-            <Routes>
+            <Suspense fallback={RouteFallback}>
+              <Routes>
               {/* Public & Showcase */}
               <Route
                 path="/"
@@ -167,12 +255,14 @@ export function App() {
                 <Route path="audit" element={<AdminAuditLogsPage />} />
                 <Route path="privacy" element={<AdminPrivacyPage />} />
                 <Route path="security" element={<AdminSecurityPage />} />
+                <Route path="system" element={<AdminSystemHealthPage />} />
                 <Route path="notifications" element={<AdminNotificationsPage />} />
               </Route>
 
               {/* Friendly 404 */}
               <Route path="*" element={<StatusErrorPage status={404} />} />
-            </Routes>
+              </Routes>
+            </Suspense>
           </AuthProvider>
         </BrowserRouter>
       </ToastProvider>

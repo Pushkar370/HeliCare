@@ -12,15 +12,19 @@ export function createVideoRoutes(
     requireAuth: RequestHandler;
     requireRole: (...roles: UserRole[]) => RequestHandler;
     videoJoinRateLimiter: RequestHandler;
+    videoJoinGlobalRateLimiter?: RequestHandler;
   },
 ): Router {
   const router = Router();
+  const joinLimiters = deps.videoJoinGlobalRateLimiter
+    ? [deps.videoJoinRateLimiter, deps.videoJoinGlobalRateLimiter]
+    : [deps.videoJoinRateLimiter];
 
   router.post(
     '/appointments/:id/video/join',
     deps.requireAuth,
     deps.requireRole('patient', 'doctor'),
-    deps.videoJoinRateLimiter,
+    ...joinLimiters,
     validate({ params: idParams }),
     controller.join,
   );

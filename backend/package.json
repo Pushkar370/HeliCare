@@ -14,6 +14,8 @@
     "seed": "tsx seeds/seed.ts",
     "bootstrap:admin": "tsx scripts/bootstrap-admin.ts",
     "db:local": "tsx scripts/dev-db.ts",
+    "db:restore-drill": "tsx scripts/restore-drill.ts",
+    "db:benchmark": "tsx scripts/benchmark-queries.ts",
     "pgboss:init": "tsx scripts/setup-pgboss.ts",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage"

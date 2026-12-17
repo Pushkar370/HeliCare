@@ -215,12 +215,13 @@ export function buildStorageProviderFromEnv(env: {
 
 export function buildMalwareScannerFromEnv(env: {
   NODE_ENV: 'development' | 'test' | 'production';
+  APP_ENV?: 'local' | 'demo' | 'staging' | 'production';
   MALWARE_SCANNER: 'noop' | 'blocked' | 'allow_unscanned';
 }): MalwareScanner {
   if (env.MALWARE_SCANNER === 'blocked') {
     return new UnconfiguredMalwareScanner();
   }
-  if (env.NODE_ENV === 'production' && env.MALWARE_SCANNER !== 'allow_unscanned') {
+  if ((env.NODE_ENV === 'production' || env.APP_ENV === 'demo') && env.MALWARE_SCANNER !== 'allow_unscanned') {
     return new UnconfiguredMalwareScanner();
   }
   return new NoopMalwareScanner();

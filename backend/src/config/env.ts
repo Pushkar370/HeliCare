@@ -4,8 +4,11 @@ import { z } from 'zod';
 
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  APP_ENV: z.enum(['local', 'staging', 'production']).default('local'),
+  APP_ENV: z.enum(['local', 'demo', 'staging', 'production']).default('local'),
   PORT: z.coerce.number().int().positive().default(4000),
+  APP_BUILD_VERSION: z.string().default('0.9.0'),
+  APP_GIT_SHA: z.string().default('local'),
+  DEMO_RESET_CRON: z.string().default('30 20 * * *'),
   DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
   DIRECT_DATABASE_URL: z.string().optional(),
   DATABASE_SSL: z
@@ -65,8 +68,16 @@ const envSchema = z.object({
   LOGIN_LOCKOUT_SECONDS: z.coerce.number().int().min(30).max(3600).default(300),
   UPLOAD_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),
   VIDEO_JOIN_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(30),
+  VIDEO_JOIN_GLOBAL_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(200),
+  EMAIL_SEND_USER_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(10),
+  EMAIL_SEND_GLOBAL_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(100),
   PUBLIC_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60000),
   PUBLIC_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(60),
+  SENTRY_DSN: z
+    .string()
+    .optional()
+    .transform((v) => (v && v.trim().length > 0 ? v.trim() : undefined)),
+  SENTRY_REGION: z.string().default('us'),
   STORAGE_PROVIDER: z.enum(['local', 's3']).default('local'),
   UPLOAD_DIR: z.string().default(path.resolve(process.cwd(), '.uploads')),
   S3_BUCKET: z.string().optional(),
@@ -101,7 +112,7 @@ const envSchema = z.object({
   CLINIC_ADDRESS: z.string().default('[Placeholder: Registered clinic street address, Bengaluru, KA]'),
   GRIEVANCE_OFFICER_NAME: z.string().default('[Placeholder: Appointed Grievance / DPDP Officer]'),
   GRIEVANCE_OFFICER_EMAIL: z.string().default('privacy-officer@clinic.example'),
-  EMAIL_PROVIDER: z.enum(['console', 'file', 'resend']).default('console'),
+  EMAIL_PROVIDER: z.enum(['console', 'file', 'noop', 'resend']).default('console'),
   RESEND_API_KEY: z.string().optional(),
   EMAIL_FROM: z.string().optional(),
   RESEND_API_URL: z.string().url().default('https://api.resend.com'),
@@ -130,22 +141,27 @@ function looksInsecureSecret(value: string): boolean {
 }
 
 /**
- * Enforces fail-closed production startup guards so missing/default secrets,
- * demo flags, or ephemeral local storage cannot accidentally run in production.
+ * Enforces fail-closed startup guards for production (and deployed demo/staging builds):
+ * - APP_ENV=production strictly refuses any demo flag, dev invite leak, default secrets, or non-HTTPS CORS.
+ * - APP_ENV=demo still enforces strong secrets & HTTPS cookies when NODE_ENV=production, while allowing
+ *   sandboxed showcase defaults (fake/console providers).
  */
 export function validateProductionEnv(env: AppEnv): void {
-  if (env.NODE_ENV !== 'production') {
+  if (env.APP_ENV === 'production' && env.DEMO_MODE) {
+    throw new Error('Production startup check failed: DEMO_MODE must be false when APP_ENV=production');
+  }
+  if (env.APP_ENV === 'production' && env.ALLOW_DEV_INVITE_TOKEN_RESPONSE) {
+    throw new Error(
+      'Production startup check failed: ALLOW_DEV_INVITE_TOKEN_RESPONSE must be false when APP_ENV=production',
+    );
+  }
+
+  if (env.NODE_ENV !== 'production' && env.APP_ENV !== 'production') {
     return;
   }
 
   const failures: string[] = [];
 
-  if (env.DEMO_MODE) {
-    failures.push('DEMO_MODE must be false in production');
-  }
-  if (env.ALLOW_DEV_INVITE_TOKEN_RESPONSE) {
-    failures.push('ALLOW_DEV_INVITE_TOKEN_RESPONSE must be false in production');
-  }
   if (looksInsecureSecret(env.JWT_ACCESS_SECRET)) {
     failures.push('JWT_ACCESS_SECRET must be a unique >= 32 character non-default secret in production');
   }
@@ -157,6 +173,33 @@ export function validateProductionEnv(env: AppEnv): void {
   }
   if (!env.COOKIE_SECURE) {
     failures.push('COOKIE_SECURE must be true in production');
+  }
+
+  const invalidCors = env.CORS_ORIGINS.filter(
+    (origin) =>
+      origin.startsWith('http://') ||
+      origin.includes('localhost') ||
+      origin.includes('127.0.0.1'),
+  );
+  if (env.CORS_ORIGINS.length === 0 || invalidCors.length > 0) {
+    failures.push('CORS_ORIGINS must specify HTTPS domain(s) without localhost when NODE_ENV=production');
+  }
+
+  if (env.APP_ENV === 'demo') {
+    if (env.EMAIL_PROVIDER === 'resend') {
+      failures.push('EMAIL_PROVIDER cannot be "resend" in APP_ENV=demo (real email sending must remain disabled)');
+    }
+    if (failures.length > 0) {
+      throw new Error(`Demo deployment startup check failed: ${failures.join('; ')}`);
+    }
+    return;
+  }
+
+  if (env.DEMO_MODE) {
+    failures.push('DEMO_MODE must be false in production');
+  }
+  if (env.ALLOW_DEV_INVITE_TOKEN_RESPONSE) {
+    failures.push('ALLOW_DEV_INVITE_TOKEN_RESPONSE must be false in production');
   }
   if (env.STORAGE_PROVIDER !== 's3') {
     failures.push('STORAGE_PROVIDER must be "s3" in production (local disk is ephemeral)');
@@ -171,19 +214,8 @@ export function validateProductionEnv(env: AppEnv): void {
   if (env.VIDEO_PROVIDER === 'daily' && !env.DAILY_API_KEY) {
     failures.push('DAILY_API_KEY is required when VIDEO_PROVIDER=daily');
   }
-  if (env.APP_ENV === 'production') {
-    if (env.VIDEO_PROVIDER !== 'daily') {
-      failures.push('VIDEO_PROVIDER must be "daily" when APP_ENV=production');
-    }
-    const invalidCors = env.CORS_ORIGINS.filter(
-      (origin) =>
-        origin.startsWith('http://') ||
-        origin.includes('localhost') ||
-        origin.includes('127.0.0.1'),
-    );
-    if (env.CORS_ORIGINS.length === 0 || invalidCors.length > 0) {
-      failures.push('CORS_ORIGINS must specify HTTPS production domain(s) without localhost');
-    }
+  if (env.APP_ENV === 'production' && env.VIDEO_PROVIDER !== 'daily') {
+    failures.push('VIDEO_PROVIDER must be "daily" when APP_ENV=production');
   }
 
   if (failures.length > 0) {

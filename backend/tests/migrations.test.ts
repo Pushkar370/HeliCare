@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startTestDb, TestDbContext } from './helpers/testDb.js';
 import { seedDatabase } from '../seeds/seed.js';
@@ -44,8 +46,11 @@ describe('Database migrations, GiST slot constraints, and append-only audit_logs
       ]),
     );
 
-    // Roll back all eight migrations down cleanly
-    await ctx.runMigrations('down', 8);
+    // Roll back all migrations down cleanly
+    const migrationCount = fs
+      .readdirSync(path.resolve(process.cwd(), 'migrations'))
+      .filter((f) => f.endsWith('.cjs')).length;
+    await ctx.runMigrations('down', migrationCount);
 
     const tablesDown = await ctx.pool.query<{ table_name: string }>(
       `SELECT table_name FROM information_schema.tables

@@ -22,7 +22,7 @@ export function createAnalyticsService(pool: Pool) {
                   status,
                   count(*)::text AS count
            FROM appointments
-           WHERE (slot_start AT TIME ZONE 'Asia/Kolkata')::date >= ((now() AT TIME ZONE 'Asia/Kolkata')::date - ($1::int - 1))
+           WHERE slot_start >= ((date_trunc('day', now() AT TIME ZONE 'Asia/Kolkata') - ($1::int - 1) * interval '1 day') AT TIME ZONE 'Asia/Kolkata')
            GROUP BY 1, 2
            ORDER BY 1 ASC, 2 ASC`,
           [days],

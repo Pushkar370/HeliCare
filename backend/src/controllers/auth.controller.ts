@@ -1,5 +1,6 @@
 import { NextFunction, Request, Response } from 'express';
 import { AppEnv } from '../config/env.js';
+import { ForbiddenError } from '../lib/errors.js';
 import { createAuthService } from '../services/auth.service.js';
 
 export const REFRESH_COOKIE_NAME = 'hc_refresh';
@@ -17,6 +18,12 @@ export function createAuthController(authService: ReturnType<typeof createAuthSe
   return {
     async register(req: Request, res: Response, next: NextFunction) {
       try {
+        if (env.APP_ENV === 'demo') {
+          throw new ForbiddenError(
+            'Public self-registration is disabled in demo mode. Use one of the demo role sign-in buttons.',
+            'DEMO_REGISTRATION_DISABLED',
+          );
+        }
         const result = await authService.register(req.body, req.ip, req.get('user-agent'));
         res.cookie(REFRESH_COOKIE_NAME, result.refreshToken, cookieOptions);
         res.status(201).json({

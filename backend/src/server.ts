@@ -18,6 +18,8 @@ const reminderScheduler = env.ENABLE_REMINDER_WORKER
   ? createReminderScheduler(pool, jobsDatabaseUrl, emailProvider, {
       startWorker: true,
       storageProvider,
+      appEnv: env.APP_ENV,
+      demoResetCron: env.DEMO_RESET_CRON,
       retentionConfig: {
         auditLogsDays: env.RETENTION_AUDIT_LOGS_DAYS,
         notificationsDays: env.RETENTION_NOTIFICATIONS_DAYS,

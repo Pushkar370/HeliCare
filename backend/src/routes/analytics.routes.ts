@@ -25,5 +25,12 @@ export function createAnalyticsRoutes(
     controller.getAdminAnalytics,
   );
 
+  router.get(
+    '/admin/system-health',
+    deps.requireAuth,
+    deps.requireRole('admin'),
+    controller.getSystemHealth,
+  );
+
   return router;
 }

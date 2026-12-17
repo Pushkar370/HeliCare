@@ -16,6 +16,8 @@ const jobsDatabaseUrl = env.DIRECT_DATABASE_URL || env.DATABASE_URL;
 const scheduler = createReminderScheduler(pool, jobsDatabaseUrl, emailProvider, {
   startWorker: true,
   storageProvider,
+  appEnv: env.APP_ENV,
+  demoResetCron: env.DEMO_RESET_CRON,
   retentionConfig: {
     auditLogsDays: env.RETENTION_AUDIT_LOGS_DAYS,
     notificationsDays: env.RETENTION_NOTIFICATIONS_DAYS,

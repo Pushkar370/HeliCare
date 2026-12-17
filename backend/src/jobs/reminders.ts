@@ -6,10 +6,13 @@ import { StorageProvider } from '../lib/storage.js';
 import { cleanupExpiredRefreshTokens } from '../services/auth.service.js';
 import { insertNotification } from '../services/notifications.service.js';
 import { RetentionConfig, runRetentionCleanup } from './retention.js';
+import { resetDemoEnvironment } from '../services/demo.service.js';
+import type { AppEnv } from '../config/env.js';
 
 export const REMINDER_QUEUE = 'appointment-reminders';
 export const TOKEN_CLEANUP_QUEUE = 'auth-token-cleanup';
 export const RETENTION_CLEANUP_QUEUE = 'retention-cleanup';
+export const DEMO_RESET_QUEUE = 'demo-environment-reset';
 
 export type ReminderType = '24h' | '1h';
 
@@ -19,10 +22,20 @@ export interface ReminderJobPayload {
   slotStartIso?: string;
 }
 
+export interface JobRuntimeStats {
+  lastReminderRunAt: string | null;
+  lastTokenCleanupRunAt: string | null;
+  lastRetentionRunAt: string | null;
+  lastDemoResetAt: string | null;
+  lastRetentionStatus: 'idle' | 'ok' | 'error';
+  lastRetentionError: string | null;
+}
+
 export interface ReminderScheduler {
   start(): Promise<void>;
   stop(): Promise<void>;
   isReady(): boolean;
+  getRuntimeStats?(): JobRuntimeStats;
   scheduleAppointmentReminders(appointmentId: string, slotStart: Date): Promise<void>;
   cancelAppointmentReminders(appointmentId: string): Promise<number>;
   processReminder(payload: ReminderJobPayload): Promise<{ dispatched: boolean; reason?: string }>;
@@ -43,6 +56,8 @@ export function createReminderScheduler(
     startWorker?: boolean;
     storageProvider?: StorageProvider;
     retentionConfig?: RetentionConfig;
+    appEnv?: AppEnv['APP_ENV'];
+    demoResetCron?: string;
   } = {},
 ): ReminderScheduler {
   const boss = new PgBoss({
@@ -52,6 +67,14 @@ export function createReminderScheduler(
   });
 
   let started = false;
+  const runtimeStats: JobRuntimeStats = {
+    lastReminderRunAt: null,
+    lastTokenCleanupRunAt: null,
+    lastRetentionRunAt: null,
+    lastDemoResetAt: null,
+    lastRetentionStatus: 'idle',
+    lastRetentionError: null,
+  };
 
   const processReminder = async (
     payload: ReminderJobPayload,
@@ -136,24 +159,47 @@ export function createReminderScheduler(
       await boss.createQueue(REMINDER_QUEUE);
       await boss.createQueue(TOKEN_CLEANUP_QUEUE);
       await boss.createQueue(RETENTION_CLEANUP_QUEUE);
+      if (options.appEnv === 'demo') {
+        await boss.createQueue(DEMO_RESET_QUEUE);
+      }
       if (options.startWorker !== false) {
         await boss.work<ReminderJobPayload>(REMINDER_QUEUE, async (jobs) => {
           const list = Array.isArray(jobs) ? jobs : [jobs];
           for (const job of list) {
             await processReminder(job.data);
           }
+          runtimeStats.lastReminderRunAt = new Date().toISOString();
         });
         await boss.work(TOKEN_CLEANUP_QUEUE, async () => {
           await cleanupExpiredRefreshTokens(pool);
+          runtimeStats.lastTokenCleanupRunAt = new Date().toISOString();
         });
         await boss.schedule(TOKEN_CLEANUP_QUEUE, '0 */6 * * *', {});
         if (options.storageProvider && options.retentionConfig) {
           const storage = options.storageProvider;
           const retentionCfg = options.retentionConfig;
           await boss.work(RETENTION_CLEANUP_QUEUE, async () => {
-            await runRetentionCleanup(pool, storage, retentionCfg);
+            try {
+              await runRetentionCleanup(pool, storage, retentionCfg);
+              runtimeStats.lastRetentionRunAt = new Date().toISOString();
+              runtimeStats.lastRetentionStatus = 'ok';
+              runtimeStats.lastRetentionError = null;
+            } catch (err) {
+              runtimeStats.lastRetentionRunAt = new Date().toISOString();
+              runtimeStats.lastRetentionStatus = 'error';
+              runtimeStats.lastRetentionError = err instanceof Error ? err.name : 'RetentionError';
+              throw err;
+            }
           });
           await boss.schedule(RETENTION_CLEANUP_QUEUE, '15 3 * * *', {});
+
+          if (options.appEnv === 'demo') {
+            await boss.work(DEMO_RESET_QUEUE, async () => {
+              await resetDemoEnvironment(pool, storage, 'demo');
+              runtimeStats.lastDemoResetAt = new Date().toISOString();
+            });
+            await boss.schedule(DEMO_RESET_QUEUE, options.demoResetCron ?? '30 20 * * *', {});
+          }
         }
       }
       started = true;
@@ -187,6 +233,9 @@ export function createReminderScheduler(
 
     cancelAppointmentReminders,
     processReminder,
+    getRuntimeStats() {
+      return { ...runtimeStats };
+    },
     isReady() {
       return started;
     },

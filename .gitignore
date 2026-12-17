@@ -7,8 +7,15 @@ coverage/
 # Test artifacts & E2E temporary state
 test-results/
 playwright-report/
+screenshots/
+*.output
+*-output.txt
+output*.txt
+lighthouse-*.json
+lighthouse-*.html
 .uploads-e2e/
 .uploads/
+uploads/
 e2e/.state.json
 
 # Local environment & database state

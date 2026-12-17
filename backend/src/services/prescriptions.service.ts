@@ -23,71 +23,100 @@ export interface CreatePrescriptionDraftInput {
 }
 
 export function createPrescriptionsService(pool: Pool, emailProvider: EmailProvider) {
-  async function fetchStructuredById(db: Pool | PoolClient, prescriptionId: string) {
-    const rxRes = await db.query(
-      `SELECT p.*,
-              du.full_name AS doctor_name, d.specialty AS doctor_specialty,
-              d.qualifications AS doctor_qualifications, d.license_number AS doctor_license_number,
-              pu.full_name AS patient_name, pp.date_of_birth::text AS patient_dob,
-              a.slot_start, a.mode AS appointment_mode
-       FROM prescriptions p
-       JOIN doctor_profiles d ON d.user_id = p.doctor_id
-       JOIN users du ON du.id = p.doctor_id
-       JOIN patient_profiles pp ON pp.user_id = p.patient_id
-       JOIN users pu ON pu.id = p.patient_id
-       JOIN appointments a ON a.id = p.appointment_id
-       WHERE p.id = $1`,
-      [prescriptionId],
-    );
-    const r = rxRes.rows[0];
-    if (!r) return null;
+  async function fetchStructuredByIds(db: Pool | PoolClient, prescriptionIds: string[]) {
+    if (prescriptionIds.length === 0) return [];
+    const [rxRes, itemsRes] = await Promise.all([
+      db.query(
+        `SELECT p.*,
+                du.full_name AS doctor_name, d.specialty AS doctor_specialty,
+                d.qualifications AS doctor_qualifications, d.license_number AS doctor_license_number,
+                pu.full_name AS patient_name, pp.date_of_birth::text AS patient_dob,
+                a.slot_start, a.mode AS appointment_mode
+         FROM prescriptions p
+         JOIN doctor_profiles d ON d.user_id = p.doctor_id
+         JOIN users du ON du.id = p.doctor_id
+         JOIN patient_profiles pp ON pp.user_id = p.patient_id
+         JOIN users pu ON pu.id = p.patient_id
+         JOIN appointments a ON a.id = p.appointment_id
+         WHERE p.id = ANY($1::uuid[])`,
+        [prescriptionIds],
+      ),
+      db.query(
+        `SELECT id, prescription_id, medication_name, dosage, frequency, duration, notes
+         FROM prescription_items
+         WHERE prescription_id = ANY($1::uuid[])
+         ORDER BY id ASC`,
+        [prescriptionIds],
+      ),
+    ]);
 
-    const itemsRes = await db.query(
-      `SELECT id, medication_name, dosage, frequency, duration, notes
-       FROM prescription_items
-       WHERE prescription_id = $1
-       ORDER BY id ASC`,
-      [prescriptionId],
-    );
-
-    return {
-      id: r.id,
-      appointmentId: r.appointment_id,
-      patientId: r.patient_id,
-      doctorId: r.doctor_id,
-      status: r.status as 'draft' | 'issued',
-      version: r.version as number,
-      supersedesId: (r.supersedes_id as string | null) ?? null,
-      diagnosis: r.diagnosis as string,
-      generalInstructions: (r.general_instructions as string | null) ?? null,
-      issuedAt: r.issued_at ? (r.issued_at as Date).toISOString() : null,
-      createdAt: (r.created_at as Date).toISOString(),
-      printMeta: {
-        clinicName: 'Heli Care Clinic',
-        doctor: {
-          fullName: r.doctor_name as string,
-          specialty: r.doctor_specialty as string,
-          qualifications: r.doctor_qualifications as string,
-          licenseNumber: r.doctor_license_number as string,
-        },
-        patient: {
-          fullName: r.patient_name as string,
-          dateOfBirth: r.patient_dob as string,
-        },
-        appointment: {
-          slotStart: (r.slot_start as Date).toISOString(),
-          mode: r.appointment_mode as string,
-        },
-      },
-      items: itemsRes.rows.map((it) => ({
+    const itemsByRx = new Map<string, Array<{
+      id: string;
+      medicationName: string;
+      dosage: string;
+      frequency: string;
+      duration: string;
+      notes: string | null;
+    }>>();
+    for (const it of itemsRes.rows) {
+      const rxId = it.prescription_id as string;
+      const list = itemsByRx.get(rxId) ?? [];
+      list.push({
         id: it.id as string,
         medicationName: it.medication_name as string,
         dosage: it.dosage as string,
         frequency: it.frequency as string,
         duration: it.duration as string,
         notes: (it.notes as string | null) ?? null,
-      })),
-    };
+      });
+      itemsByRx.set(rxId, list);
+    }
+
+    const byId = new Map<string, ReturnType<typeof mapRxRow>>();
+    function mapRxRow(r: Record<string, unknown>) {
+      return {
+        id: r.id,
+        appointmentId: r.appointment_id,
+        patientId: r.patient_id,
+        doctorId: r.doctor_id,
+        status: r.status as 'draft' | 'issued',
+        version: r.version as number,
+        supersedesId: (r.supersedes_id as string | null) ?? null,
+        diagnosis: r.diagnosis as string,
+        generalInstructions: (r.general_instructions as string | null) ?? null,
+        issuedAt: r.issued_at ? (r.issued_at as Date).toISOString() : null,
+        createdAt: (r.created_at as Date).toISOString(),
+        printMeta: {
+          clinicName: 'Heli Care Clinic',
+          doctor: {
+            fullName: r.doctor_name as string,
+            specialty: r.doctor_specialty as string,
+            qualifications: r.doctor_qualifications as string,
+            licenseNumber: r.doctor_license_number as string,
+          },
+          patient: {
+            fullName: r.patient_name as string,
+            dateOfBirth: r.patient_dob as string,
+          },
+          appointment: {
+            slotStart: (r.slot_start as Date).toISOString(),
+            mode: r.appointment_mode as string,
+          },
+        },
+        items: itemsByRx.get(r.id as string) ?? [],
+      };
+    }
+
+    for (const r of rxRes.rows) {
+      byId.set(r.id as string, mapRxRow(r));
+    }
+
+    return prescriptionIds.map((id) => byId.get(id)).filter((x): x is NonNullable<typeof x> => Boolean(x));
+  }
+
+  async function fetchStructuredById(db: Pool | PoolClient, prescriptionId: string) {
+    const rows = await fetchStructuredByIds(db, [prescriptionId]);
+    return rows[0] ?? null;
   }
 
   return {
@@ -535,11 +564,10 @@ export function createPrescriptionsService(pool: Pool, emailProvider: EmailProvi
         [patientId, limit, offset],
       );
 
-      const prescriptions = [];
-      for (const row of idsRes.rows) {
-        const item = await fetchStructuredById(pool, row.id);
-        if (item) prescriptions.push(item);
-      }
+      const prescriptions = await fetchStructuredByIds(
+        pool,
+        idsRes.rows.map((r) => r.id),
+      );
 
       await recordAuditLog(pool, {
         actorId: patientId,
@@ -583,11 +611,10 @@ export function createPrescriptionsService(pool: Pool, emailProvider: EmailProvi
         [...values, limit, offset],
       );
 
-      const prescriptions = [];
-      for (const row of idsRes.rows) {
-        const item = await fetchStructuredById(pool, row.id);
-        if (item) prescriptions.push(item);
-      }
+      const prescriptions = await fetchStructuredByIds(
+        pool,
+        idsRes.rows.map((r) => r.id),
+      );
 
       return {
         prescriptions,

@@ -5,19 +5,22 @@ import {
   restoreAuthSession,
   setAccessToken,
 } from '../lib/api/client';
-import { authApi } from '../lib/api/endpoints';
+import { authApi, demoApi, healthApi } from '../lib/api/endpoints';
 import { AuthUser } from '../lib/api/types';
 import { useToast } from '../components/ui';
 
 interface AuthContextValue {
   user: AuthUser | null;
   isLoading: boolean;
+  isDemoMode: boolean;
+  videoSimulated: boolean;
   sessionExpired: boolean;
   clearSessionExpired: () => void;
   login: (
     email: string,
     password: string,
   ) => Promise<{ mfaRequired: true; mfaChallengeToken: string; user: AuthUser } | { mfaRequired: false; user: AuthUser }>;
+  loginDemoRole: (role: 'patient' | 'doctor' | 'admin') => Promise<AuthUser>;
   completeMfaLogin: (challengeToken: string, code: string) => Promise<AuthUser>;
   register: (payload: {
     email: string;
@@ -40,6 +43,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [sessionExpired, setSessionExpired] = useState(false);
+  const [isDemoMode, setIsDemoMode] = useState(() => {
+    const metaEnv = (import.meta as unknown as { env?: { VITE_APP_ENV?: string } }).env;
+    return metaEnv?.VITE_APP_ENV === 'demo';
+  });
+  const [videoSimulated, setVideoSimulated] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    healthApi
+      .status()
+      .then((h) => {
+        if (!active) return;
+        if (typeof h.demo === 'boolean') setIsDemoMode(h.demo);
+        if (typeof h.videoSimulated === 'boolean') setVideoSimulated(h.videoSimulated);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -114,6 +137,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [queryClient],
   );
 
+  const loginDemoRole = useCallback(
+    async (role: 'patient' | 'doctor' | 'admin') => {
+      const res = await demoApi.login(role);
+      setAccessToken(res.accessToken);
+      setSessionExpired(false);
+      queryClient.clear();
+      setUser(res.user);
+      return res.user;
+    },
+    [queryClient],
+  );
+
   const completeMfaLogin = useCallback(
     async (challengeToken: string, code: string) => {
       const res = await authApi.completeMfaLogin({ challengeToken, code });
@@ -183,9 +218,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       value={{
         user,
         isLoading,
+        isDemoMode,
+        videoSimulated,
         sessionExpired,
         clearSessionExpired,
         login,
+        loginDemoRole,
         completeMfaLogin,
         register,
         logout,

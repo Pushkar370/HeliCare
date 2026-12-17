@@ -66,11 +66,20 @@ export class PostgresRateLimitStore implements Store {
        RETURNING hits, reset_at`,
       [this.scopedKey(key), nextReset],
     );
+    // Periodically prune expired rate limit buckets (~2% of writes) using idx_rate_limit_buckets_reset_at
+    if (Math.random() < 0.02) {
+      void this.cleanupExpired().catch(() => {});
+    }
     const row = res.rows[0];
     return {
       totalHits: row.hits,
       resetTime: new Date(row.reset_at),
     };
+  }
+
+  async cleanupExpired(): Promise<number> {
+    const del = await this.pool.query('DELETE FROM rate_limit_buckets WHERE reset_at <= now()');
+    return del.rowCount ?? 0;
   }
 
   async decrement(key: string): Promise<void> {
@@ -176,5 +185,25 @@ export function createUserActionRateLimiter(
       return `${scope}:ip:${req.ip ?? 'unknown'}`;
     },
     message: buildRateLimitMessage('Action rate limit exceeded. Please wait briefly before retrying.'),
+  });
+}
+
+/**
+ * Global cost-guard rate limiter shared across all users (e.g., video room creation quota protection).
+ */
+export function createGlobalActionRateLimiter(
+  windowMs: number,
+  max: number,
+  scope: string,
+  storeConfig?: RateLimitStoreConfig,
+): RequestHandler {
+  return rateLimit({
+    windowMs,
+    max,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    store: makeStore(storeConfig, `${scope}-global`),
+    keyGenerator: () => `global:${scope}`,
+    message: buildRateLimitMessage('Service capacity guard reached temporarily. Please try again shortly.'),
   });
 }

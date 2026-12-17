@@ -1,0 +1,10 @@
+# Default code owners for pull request review
+* @Pushkar370
+
+# Sensitive security, database migration, and CI paths
+/backend/migrations/ @Pushkar370
+/backend/src/middleware/ @Pushkar370
+/backend/src/lib/ @Pushkar370
+/.github/ @Pushkar370
+/render.yaml @Pushkar370
+/frontend/vercel.json @Pushkar370

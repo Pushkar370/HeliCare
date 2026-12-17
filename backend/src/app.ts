@@ -7,10 +7,12 @@ import { pinoHttp } from 'pino-http';
 import { Pool } from 'pg';
 import { AppEnv } from './config/env.js';
 import { createLogger } from './lib/logger.js';
+import { createErrorTracker, ErrorTracker } from './lib/sentry.js';
 import { ForbiddenError, NotFoundError } from './lib/errors.js';
 import { createAuthMiddleware } from './middleware/auth.js';
 import { createCsrfProtection } from './middleware/csrf.js';
 import {
+  createGlobalActionRateLimiter,
   createLoginRateLimiter,
   createPublicReadRateLimiter,
   createUserActionRateLimiter,
@@ -42,10 +44,12 @@ import { createRecordsService } from './services/records.service.js';
 import { createReportsService } from './services/reports.service.js';
 import { createNotificationsService } from './services/notifications.service.js';
 import { createAnalyticsService } from './services/analytics.service.js';
+import { createSystemService } from './services/system.service.js';
 import { createVideoService } from './services/video.service.js';
 import { createMfaService } from './services/mfa.service.js';
 import { createPrivacyService } from './services/privacy.service.js';
 import { createAuthController } from './controllers/auth.controller.js';
+import { createDemoController } from './controllers/demo.controller.js';
 import { createHealthController } from './controllers/health.controller.js';
 import { createAccessController } from './controllers/access.controller.js';
 import { createDoctorsController } from './controllers/doctors.controller.js';
@@ -59,6 +63,7 @@ import { createVideoController } from './controllers/video.controller.js';
 import { createMfaController } from './controllers/mfa.controller.js';
 import { createPrivacyController } from './controllers/privacy.controller.js';
 import { createAuthRoutes } from './routes/auth.routes.js';
+import { createDemoRoutes } from './routes/demo.routes.js';
 import { createHealthRoutes, createReadyRoutes } from './routes/health.routes.js';
 import { createAccessRoutes } from './routes/access.routes.js';
 import { createDoctorsRoutes } from './routes/doctors.routes.js';
@@ -78,11 +83,19 @@ export interface AppDependencies {
   malwareScanner?: MalwareScanner;
   reminderScheduler?: ReminderScheduler;
   videoProvider?: VideoProvider;
+  errorTracker?: ErrorTracker;
 }
 
 export function createApp(pool: Pool, env: AppEnv, deps: AppDependencies = {}) {
   const app = express();
   const logger = createLogger(env.LOG_LEVEL);
+  const errorTracker =
+    deps.errorTracker ??
+    createErrorTracker({
+      dsn: env.SENTRY_DSN,
+      environment: env.APP_ENV,
+      release: `${env.APP_BUILD_VERSION}+${env.APP_GIT_SHA}`,
+    });
 
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
@@ -212,9 +225,14 @@ export function createApp(pool: Pool, env: AppEnv, deps: AppDependencies = {}) {
   const malwareScanner: MalwareScanner =
     deps.malwareScanner ?? buildMalwareScannerFromEnv(env);
 
+  const isDemoEnv = env.APP_ENV === 'demo';
+  const useDailyVideo = isDemoEnv
+    ? Boolean(env.DAILY_API_KEY && env.DAILY_API_KEY.trim().length > 0)
+    : env.VIDEO_PROVIDER === 'daily';
+
   const videoProvider: VideoProvider =
     deps.videoProvider ??
-    (env.VIDEO_PROVIDER === 'daily'
+    (useDailyVideo
       ? new DailyVideoProvider(env.DAILY_API_KEY ?? '')
       : new FakeVideoProvider(env.FILE_SIGNING_SECRET));
 
@@ -227,23 +245,29 @@ export function createApp(pool: Pool, env: AppEnv, deps: AppDependencies = {}) {
   const csrfProtection = createCsrfProtection(env.CORS_ORIGINS, env.NODE_ENV === 'production');
   const loginRateLimiter = createLoginRateLimiter(
     env.LOGIN_RATE_LIMIT_WINDOW_MS,
-    env.LOGIN_RATE_LIMIT_MAX,
+    isDemoEnv ? Math.min(env.LOGIN_RATE_LIMIT_MAX, 5) : env.LOGIN_RATE_LIMIT_MAX,
     rateLimitStoreCfg,
   );
   const publicRateLimiter = createPublicReadRateLimiter(
     env.PUBLIC_RATE_LIMIT_WINDOW_MS,
-    env.PUBLIC_RATE_LIMIT_MAX,
+    isDemoEnv ? Math.min(env.PUBLIC_RATE_LIMIT_MAX, 30) : env.PUBLIC_RATE_LIMIT_MAX,
     rateLimitStoreCfg,
   );
   const uploadRateLimiter = createUserActionRateLimiter(
     env.PUBLIC_RATE_LIMIT_WINDOW_MS,
-    env.UPLOAD_RATE_LIMIT_MAX,
+    isDemoEnv ? Math.min(env.UPLOAD_RATE_LIMIT_MAX, 5) : env.UPLOAD_RATE_LIMIT_MAX,
     'upload',
     rateLimitStoreCfg,
   );
   const videoJoinRateLimiter = createUserActionRateLimiter(
     env.PUBLIC_RATE_LIMIT_WINDOW_MS,
-    env.VIDEO_JOIN_RATE_LIMIT_MAX,
+    isDemoEnv ? Math.min(env.VIDEO_JOIN_RATE_LIMIT_MAX, 10) : env.VIDEO_JOIN_RATE_LIMIT_MAX,
+    'video-join',
+    rateLimitStoreCfg,
+  );
+  const videoJoinGlobalRateLimiter = createGlobalActionRateLimiter(
+    env.PUBLIC_RATE_LIMIT_WINDOW_MS,
+    isDemoEnv ? Math.min(env.VIDEO_JOIN_GLOBAL_RATE_LIMIT_MAX, 60) : env.VIDEO_JOIN_GLOBAL_RATE_LIMIT_MAX,
     'video-join',
     rateLimitStoreCfg,
   );
@@ -267,6 +291,10 @@ export function createApp(pool: Pool, env: AppEnv, deps: AppDependencies = {}) {
   const reportsService = createReportsService(pool, storageProvider, env, malwareScanner);
   const notificationsService = createNotificationsService(pool);
   const analyticsService = createAnalyticsService(pool);
+  const systemService = createSystemService(pool, env, {
+    reminderScheduler: deps.reminderScheduler,
+    videoProviderName: videoProvider.name,
+  });
   const videoService = createVideoService(pool, videoProvider, {
     graceMinutes: env.VIDEO_GRACE_MINUTES,
   });
@@ -274,9 +302,13 @@ export function createApp(pool: Pool, env: AppEnv, deps: AppDependencies = {}) {
 
   // Controllers
   const authController = createAuthController(authService, env);
+  const demoController = createDemoController(pool, env);
   const mfaController = createMfaController(mfaService);
   const privacyController = createPrivacyController(privacyService, env);
-  const healthController = createHealthController(pool, deps.reminderScheduler);
+  const healthController = createHealthController(pool, deps.reminderScheduler, {
+    environment: env.APP_ENV,
+    videoSimulated: videoProvider.name === 'fake',
+  });
   const accessController = createAccessController(accessService);
   const doctorsController = createDoctorsController(doctorsService, env);
   const appointmentsController = createAppointmentsController(appointmentsService);
@@ -284,7 +316,7 @@ export function createApp(pool: Pool, env: AppEnv, deps: AppDependencies = {}) {
   const recordsController = createRecordsController(recordsService);
   const reportsController = createReportsController(reportsService);
   const notificationsController = createNotificationsController(notificationsService);
-  const analyticsController = createAnalyticsController(analyticsService);
+  const analyticsController = createAnalyticsController(analyticsService, systemService);
   const videoController = createVideoController(videoService);
 
   // Routes
@@ -294,6 +326,10 @@ export function createApp(pool: Pool, env: AppEnv, deps: AppDependencies = {}) {
   app.use('/api/health', healthRouter);
   app.use('/ready', readyRouter);
   app.use('/api/ready', readyRouter);
+
+  if (env.APP_ENV === 'demo') {
+    app.use('/api/demo', createDemoRoutes(demoController, { rateLimiter: loginRateLimiter }));
+  }
 
   app.use(
     '/api/auth',
@@ -377,6 +413,7 @@ export function createApp(pool: Pool, env: AppEnv, deps: AppDependencies = {}) {
       requireAuth,
       requireRole,
       videoJoinRateLimiter,
+      videoJoinGlobalRateLimiter,
     }),
   );
 
@@ -402,7 +439,7 @@ export function createApp(pool: Pool, env: AppEnv, deps: AppDependencies = {}) {
     next(new NotFoundError('Route not found'));
   });
 
-  app.use(createErrorHandler(logger));
+  app.use(createErrorHandler(logger, errorTracker));
 
   return app;
 }

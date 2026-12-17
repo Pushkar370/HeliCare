@@ -1,13 +1,14 @@
 import { NextFunction, Request, Response } from 'express';
 import type { Logger } from 'pino';
 import { AppError } from '../lib/errors.js';
+import type { ErrorTracker } from '../lib/sentry.js';
 
 interface PgLikeError {
   code?: string;
   constraint?: string;
 }
 
-export function createErrorHandler(logger: Logger) {
+export function createErrorHandler(logger: Logger, errorTracker?: ErrorTracker) {
   return (err: unknown, req: Request, res: Response, _next: NextFunction) => {
     const requestId = req.requestId ?? 'req_unknown';
 
@@ -77,6 +78,17 @@ export function createErrorHandler(logger: Logger) {
       },
       'Unhandled server error',
     );
+
+    if (errorTracker?.enabled) {
+      void errorTracker.captureException(err, {
+        requestId,
+        method: req.method,
+        path: req.originalUrl,
+        statusCode: 500,
+        userId: req.user?.id,
+        userRole: req.user?.role,
+      });
+    }
 
     return res.status(500).json({
       error: {

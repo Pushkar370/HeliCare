@@ -207,6 +207,9 @@ export function VideoCallStage({
               {joinInfo.doctorLicenseNumber ? ` • Reg. ${joinInfo.doctorLicenseNumber}` : ''}
             </span>
           </span>
+          {joinInfo.provider === 'fake' && (
+            <Badge tone="warning">Simulated video call (local/demo)</Badge>
+          )}
         </div>
         <div className="flex items-center gap-2 font-mono text-caption text-[#D7DFDA] tabular-nums">
           <span>{formatTimer(elapsedSec)}</span>

@@ -16,7 +16,7 @@ import { formatIstShortDateTime } from '../../lib/formatDate';
 import { cn } from '../../lib/cn';
 
 export function DoctorShell() {
-  const { user, logout } = useAuth();
+  const { user, logout, isDemoMode } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const queryClient = useQueryClient();
@@ -182,6 +182,14 @@ export function DoctorShell() {
       }}
       onLogout={handleLogout}
     >
+      {isDemoMode && (
+        <div
+          role="status"
+          className="mb-4 rounded-control border border-border-hairline bg-[#FDF3DF] px-4 py-2 text-center text-caption font-semibold text-[#1C2622]"
+        >
+          Demo - synthetic data - resets daily
+        </div>
+      )}
       {user?.mfaSetupRequired && (
         <div
           role="status"

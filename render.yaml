@@ -21,7 +21,7 @@ services:
     # Pre-deploy runs with owner DATABASE_URL credentials; runtime runs under least-privilege `helicare_app` role
     preDeployCommand: npx node-pg-migrate up -m migrations && node dist/scripts/setup-pgboss.js
     startCommand: node dist/src/server.js
-    healthCheckPath: /ready
+    healthCheckPath: /health
     autoDeployTrigger: commit
     envVars:
       - key: NODE_ENV

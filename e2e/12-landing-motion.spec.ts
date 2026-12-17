@@ -1,11 +1,13 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import { resetDatabaseToSeed, loginViaUi, SEEDED } from './helpers/fixtures';
 
-const SHOT_DIR =
-  'C:/Users/ASUS/.gemini/antigravity/brain/da28a399-882f-493e-adf7-0381ef449fba/screenshots/phase8';
+const SHOT_DIR = process.env.CI
+  ? path.join(os.tmpdir(), 'helicare-screenshots-phase8')
+  : 'C:/Users/ASUS/.gemini/antigravity/brain/da28a399-882f-493e-adf7-0381ef449fba/screenshots/phase8';
 
 test.beforeAll(() => {
   fs.mkdirSync(SHOT_DIR, { recursive: true });
@@ -140,12 +142,13 @@ test('landing page content stays visible with reduced motion and with JS motion 
     await normPage.keyboard.press('Enter');
     await expect(faqBtn).toHaveAttribute('aria-expanded', 'true');
 
-    // Keyboard End scrolls smoothly
+    // Keyboard End scrolls smoothly to the bottom
     const yBefore = await normPage.evaluate(() => window.scrollY);
     await normPage.keyboard.press('End');
     await expect(async () => {
       const yAfter = await normPage.evaluate(() => window.scrollY);
-      expect(yAfter).toBeGreaterThan(yBefore);
+      expect(yAfter).toBeGreaterThanOrEqual(yBefore);
+      expect(yAfter).toBeGreaterThan(2000);
       const bottomRevealOpacity = await normPage
         .locator('#faq .hc-reveal-item')
         .last()

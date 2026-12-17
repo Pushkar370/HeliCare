@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  Activity,
   BarChart3,
   Bell,
   CalendarClock,
@@ -19,7 +20,7 @@ import { formatIstShortDateTime } from '../../lib/formatDate';
 import { cn } from '../../lib/cn';
 
 export function AdminShell() {
-  const { user, logout } = useAuth();
+  const { user, logout, isDemoMode } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const queryClient = useQueryClient();
@@ -60,6 +61,7 @@ export function AdminShell() {
     if (p.startsWith('/admin/audit')) return 'audit';
     if (p.startsWith('/admin/privacy')) return 'privacy';
     if (p.startsWith('/admin/security')) return 'security';
+    if (p.startsWith('/admin/system')) return 'system';
     if (p.startsWith('/admin/notifications')) return 'notifications';
     return 'analytics';
   })();
@@ -71,6 +73,7 @@ export function AdminShell() {
     audit: '/admin/audit',
     privacy: '/admin/privacy',
     security: '/admin/security',
+    system: '/admin/system',
     notifications: '/admin/notifications',
   };
 
@@ -83,6 +86,7 @@ export function AdminShell() {
     { id: 'audit', label: 'Audit Logs', icon: <ShieldAlert className="h-4 w-4" /> },
     { id: 'privacy', label: 'Data Rights Queue', icon: <FileCheck2 className="h-4 w-4" /> },
     { id: 'security', label: 'Security & MFA', icon: <KeyRound className="h-4 w-4" /> },
+    { id: 'system', label: 'System Health', icon: <Activity className="h-4 w-4" /> },
     {
       id: 'notifications',
       label: 'Notifications',
@@ -170,6 +174,14 @@ export function AdminShell() {
       bellPanel={bellPanel}
       onLogout={handleLogout}
     >
+      {isDemoMode && (
+        <div
+          role="status"
+          className="mb-4 rounded-control border border-border-hairline bg-[#FDF3DF] px-4 py-2 text-center text-caption font-semibold text-[#1C2622]"
+        >
+          Demo - synthetic data - resets daily
+        </div>
+      )}
       {user?.mfaSetupRequired && (
         <div
           role="status"

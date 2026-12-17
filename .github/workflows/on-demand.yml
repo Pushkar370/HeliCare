@@ -7,6 +7,10 @@ on:
         description: Run autocannon 50-concurrency booking race and read load tests
         type: boolean
         default: true
+      run_lighthouse:
+        description: Run Lighthouse mobile performance and budget audit on built frontend
+        type: boolean
+        default: true
 
 jobs:
   load-test:
@@ -28,3 +32,24 @@ jobs:
 
       - name: Run load test suite
         run: npm run test:load
+
+  lighthouse:
+    name: Lighthouse Mobile & Bundle Budget Audit
+    if: inputs.run_lighthouse
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies & build frontend
+        run: npm ci && npm --prefix frontend run build
+
+      - name: Run Lighthouse CI budgets
+        run: npx --yes @lhci/cli@0.14.x autorun --config=./lighthouserc.json --upload.target=temporary-public-storage
+        continue-on-error: false

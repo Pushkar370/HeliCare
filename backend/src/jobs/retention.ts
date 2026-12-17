@@ -65,6 +65,10 @@ export async function runRetentionCleanup(
           OR (used_at IS NOT NULL AND used_at < $1::timestamptz)`,
       [tokensCutoff],
     ),
+    pool.query(
+      `DELETE FROM rate_limit_buckets WHERE reset_at < $1::timestamptz`,
+      [nowIso],
+    ).catch(() => ({ rowCount: 0 })),
   ]);
   const expiredTokensDeleted =
     (rtDel.rowCount ?? 0) +

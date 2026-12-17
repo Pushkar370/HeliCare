@@ -44,6 +44,16 @@ export function LoginPage() {
   });
 
   const navigateAfterAuth = (user: AuthUser) => {
+    if (user.mustChangePassword) {
+      pushToast({
+        tone: 'warning',
+        title: 'Password update required',
+        description: 'Set a permanent password before configuring two-factor security.',
+      });
+      navigate('/change-password', { replace: true });
+      return;
+    }
+
     if (user.mfaSetupRequired) {
       pushToast({
         tone: 'warning',
@@ -56,10 +66,6 @@ export function LoginPage() {
       return;
     }
 
-    pushToast({
-      tone: 'success',
-      title: `Welcome back, ${user.fullName}`,
-    });
     const defaultHome = getHomePathForRole(user.role);
     const target = fromPath && fromPath.startsWith(`/${user.role}`) ? fromPath : defaultHome;
     navigate(target, { replace: true });

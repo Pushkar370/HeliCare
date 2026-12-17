@@ -29,11 +29,10 @@ export function Card({
       aria-invalid={Boolean(error) || undefined}
       className={cn(
         'min-w-0 flex flex-col rounded-card border bg-surface shadow-card',
-        'transition-[border-color,box-shadow,transform] duration-150 ease-out-ui',
         error ? 'border-status-danger' : 'border-border-hairline',
         interactive &&
           !disabled &&
-          'hover:border-border-control hover:shadow-elevated focus-within:ring-2 focus-within:ring-action/25',
+          'transition-[border-color,box-shadow] duration-150 ease-out-ui hover:border-border-control hover:shadow-elevated focus-within:ring-2 focus-within:ring-action/25',
         disabled && 'bg-subtle text-ink-disabled opacity-75 pointer-events-none',
         className,
       )}

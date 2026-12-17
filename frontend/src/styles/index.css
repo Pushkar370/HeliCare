@@ -50,7 +50,7 @@
   top: 1rem;
 }
 
-/* Tactile press & CSS entry transitions (emil-design-eng) */
+/* Tactile press & restrained CSS portal transitions (emil-design-eng + animate) */
 .hc-press {
   transition:
     transform 150ms var(--ease-out),
@@ -63,10 +63,144 @@
   transform: scale(0.97);
 }
 
+@media (hover: hover) and (pointer: fine) {
+  .hc-hover-lift {
+    transition:
+      transform 180ms var(--ease-out),
+      box-shadow 180ms var(--ease-out),
+      border-color 180ms var(--ease-out);
+  }
+  .hc-hover-lift:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-elevated);
+  }
+}
+
+/* Portal route & skeleton-to-content fade (170ms ease-out, compositor opacity only) */
+@keyframes hcFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.hc-route-enter {
+  animation: hcFadeIn 150ms var(--ease-out) both;
+}
+
+.hc-content-reveal {
+  transition: opacity 150ms var(--ease-out);
+}
+@starting-style {
+  .hc-content-reveal {
+    opacity: 0;
+  }
+}
+
+/* First-load staggered card entry inside portal grids (finishes <= 270ms total) */
+@keyframes hcCardRise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.hc-stagger > * {
+  animation: hcCardRise 170ms var(--ease-out) both;
+}
+.hc-stagger > *:nth-child(2) {
+  animation-delay: 25ms;
+}
+.hc-stagger > *:nth-child(3) {
+  animation-delay: 50ms;
+}
+.hc-stagger > *:nth-child(4) {
+  animation-delay: 75ms;
+}
+.hc-stagger > *:nth-child(5) {
+  animation-delay: 100ms;
+}
+
+/* KPI numeric update cue */
+@keyframes hcKpiPop {
+  from {
+    opacity: 0.45;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.hc-kpi-value {
+  display: inline-block;
+  animation: hcKpiPop 180ms var(--ease-out) both;
+}
+
+/* SVG stacked bar draw-in once on mount */
+@keyframes hcBarGrow {
+  from {
+    transform: scaleY(0.05);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+.hc-chart-bar {
+  transform-box: fill-box;
+  transform-origin: bottom;
+  animation: hcBarGrow 420ms var(--ease-out) both;
+}
+
+/* Gentle waiting-room heartbeat dot */
+@keyframes hcWaitPulse {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(0.9);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+}
+
+.hc-wait-pulse {
+  animation: hcWaitPulse 2.4s ease-in-out infinite;
+}
+
+/* Modal backdrop & panel enter/exit (interruptible data-state) */
+.hc-dialog-backdrop {
+  opacity: 1;
+  transition: opacity 180ms var(--ease-out);
+}
+.hc-dialog-backdrop[data-state='closed'] {
+  opacity: 0;
+}
+@starting-style {
+  .hc-dialog-backdrop {
+    opacity: 0;
+  }
+}
+
 .hc-dialog-panel {
+  opacity: 1;
+  transform: scale(1);
   transition:
-    transform 220ms var(--ease-out),
-    opacity 200ms var(--ease-out);
+    transform 200ms var(--ease-out),
+    opacity 180ms var(--ease-out);
+}
+.hc-dialog-panel[data-state='closed'] {
+  opacity: 0;
+  transform: scale(0.97);
 }
 @starting-style {
   .hc-dialog-panel {
@@ -75,10 +209,17 @@
   }
 }
 
+/* Toast enter & exit */
 .hc-toast-item {
+  opacity: 1;
+  transform: translateY(0) scale(1);
   transition:
-    transform 260ms var(--ease-out),
-    opacity 220ms var(--ease-out);
+    transform 210ms var(--ease-out),
+    opacity 180ms var(--ease-out);
+}
+.hc-toast-item[data-state='closed'] {
+  opacity: 0;
+  transform: translateY(8px) scale(0.97);
 }
 @starting-style {
   .hc-toast-item {
@@ -88,12 +229,29 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
+  .hc-route-enter,
+  .hc-stagger > *,
+  .hc-kpi-value {
+    animation: hcFadeIn 120ms ease-out both;
+    animation-delay: 0ms !important;
+  }
+  .hc-chart-bar,
+  .hc-wait-pulse {
+    animation: none !important;
+    transform: none !important;
+    opacity: 1 !important;
+  }
+  .hc-press,
+  .hc-hover-lift,
+  .hc-dialog-backdrop,
+  .hc-dialog-panel,
+  .hc-toast-item {
     transition-duration: 0.01ms !important;
+    transform: none !important;
+  }
+  .hc-press:active:not(:disabled),
+  .hc-hover-lift:hover {
+    transform: none !important;
   }
 }
 

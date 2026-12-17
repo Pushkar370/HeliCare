@@ -53,6 +53,16 @@ test('axe accessibility audit across public, patient, doctor, and admin portals 
     await targetPage.setViewportSize({ width: 1440, height: 900 });
     await targetPage.goto(route, { waitUntil: 'networkidle' });
     await expect(targetPage.getByText(waitText).first()).toBeVisible();
+    await expect(async () => {
+      const opacities = await targetPage.evaluate(() =>
+        Array.from(document.querySelectorAll('.hero-stagger, .hero-line, .hc-stagger > *')).map((el) =>
+          Number(getComputedStyle(el).opacity),
+        ),
+      );
+      for (const op of opacities) {
+        expect(op).toBe(1);
+      }
+    }).toPass({ timeout: 5000 });
     await expectNoSeriousOrCriticalA11yViolations(targetPage, `${route} [desktop 1440px]`);
 
     await targetPage.setViewportSize({ width: 375, height: 812 });

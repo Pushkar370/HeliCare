@@ -1,5 +1,5 @@
 /*
- * Heli Care Design Tokens — Swiss Clinical Editorial (Light v1)
+ * Heli Care Design Tokens — Warm Clinical Healthcare (Light v1)
  * Structured semantically under :root / [data-theme="light"] so future dark
  * mode overrides can be added under [data-theme="dark"] without refactoring.
  */
@@ -7,48 +7,52 @@
 [data-theme='light'] {
   color-scheme: light;
 
-  /* Core Surfaces & Ground */
-  --bg-canvas: #F7F8F6;
+  /* Core Surfaces & Ground (Warm Limestone & Oatmeal) */
+  --bg-canvas: #FAF8F4;
   --bg-surface: #FFFFFF;
-  --bg-subtle: #EEF1ED;
-  --bg-disabled: #EEF1ED;
+  --bg-subtle: #F2EFE8;
+  --bg-disabled: #F2EFE8;
 
-  /* Ink Hierarchy */
-  --ink-primary: #111C18;
-  --ink-secondary: #4A5952;
-  --ink-muted: #4E5E56;
-  --ink-disabled: #4D5C54;
+  /* Ink Hierarchy (Deep Charcoal Spruce & Olive Slate) */
+  --ink-primary: #1C2622;
+  --ink-secondary: #4C5B54;
+  --ink-muted: #4C5B54;
+  --ink-disabled: #55645D;
 
-  /* Structural & Control Borders */
-  --border-hairline: #D7DFDA;
-  --border-control: #7A8A82;
+  /* Structural & Control Borders (Warm Stone) */
+  --border-hairline: #E2DDD3;
+  --border-control: #7E7B72;
 
-  /* Brand & Action Accents */
+  /* Brand & Action Accents (Deep Clinical Pine + Terracotta Highlight) */
   --brand-primary: #0F5C4D;
-  --brand-hover: #0B463A;
-  --brand-tint: #E6F0ED;
+  --brand-hover: #0B473B;
+  --brand-tint: #E7F2EE;
   --brand-on: #FFFFFF;
 
-  --action-primary: #1B5E9E;
-  --action-hover: #144A7E;
-  --action-tint: #EBF3FB;
+  --action-primary: #0F5C4D;
+  --action-hover: #0B473B;
+  --action-tint: #E7F2EE;
   --action-on: #FFFFFF;
 
-  /* Clinical Status Semantics (WCAG AA+ Verified) */
-  --status-success: #116240;
-  --status-success-bg: #E7F5EE;
-  --status-warning: #92400E;
-  --status-warning-bg: #FEF3C7;
-  --status-danger: #B42318;
-  --status-danger-bg: #FEE4E2;
+  --accent-warm: #A64428;
+  --accent-warm-hover: #8C3720;
+  --accent-warm-tint: #FAEDE9;
 
-  /* Landing Hero Obsidian Contrast Band (Direction 3 borrow for Phase 8 shader) */
-  --hero-bg: #0C141D;
-  --hero-surface: #131F2C;
-  --hero-border: #243547;
-  --hero-ink: #F4F7F6;
-  --hero-muted: #9FB2AC;
-  --hero-accent: #5EEAD4;
+  /* Clinical Status Semantics (WCAG AA+ Verified) */
+  --status-success: #176042;
+  --status-success-bg: #E8F4EE;
+  --status-warning: #8A4F00;
+  --status-warning-bg: #FDF3DF;
+  --status-danger: #B42318;
+  --status-danger-bg: #FEF2F2;
+
+  /* Light Warm Hero Surface Tokens */
+  --hero-bg: #FAF8F4;
+  --hero-surface: #FFFFFF;
+  --hero-border: #E2DDD3;
+  --hero-ink: #1C2622;
+  --hero-muted: #4C5B54;
+  --hero-accent: #0F5C4D;
 
   /* Radius Scale */
   --radius-btn: 6px;
@@ -57,12 +61,12 @@
   --radius-modal: 12px;
 
   /* Layered Neutral Elevation */
-  --shadow-card: 0 1px 2px rgba(17, 28, 24, 0.04);
-  --shadow-elevated: 0 4px 14px rgba(17, 28, 24, 0.06), 0 1px 3px rgba(17, 28, 24, 0.04);
-  --shadow-modal: 0 20px 44px rgba(17, 28, 24, 0.16), 0 2px 8px rgba(17, 28, 24, 0.06);
+  --shadow-card: 0 1px 2px rgba(28, 38, 34, 0.04);
+  --shadow-elevated: 0 4px 14px rgba(28, 38, 34, 0.06), 0 1px 3px rgba(28, 38, 34, 0.04);
+  --shadow-modal: 0 20px 44px rgba(28, 38, 34, 0.14), 0 2px 8px rgba(28, 38, 34, 0.05);
 
-  /* Interaction Timing (CSS transitions only in Phase 1) */
+  /* Interaction Timing */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
-  --focus-ring: 0 0 0 3px rgba(27, 94, 158, 0.28);
+  --focus-ring: 0 0 0 3px rgba(15, 92, 77, 0.24);
 }

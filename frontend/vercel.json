@@ -33,6 +33,14 @@
       "destination": "https://REPLACE_WITH_API_ORIGIN/api/:path*"
     },
     {
+      "source": "/health",
+      "destination": "https://REPLACE_WITH_API_ORIGIN/health"
+    },
+    {
+      "source": "/ready",
+      "destination": "https://REPLACE_WITH_API_ORIGIN/ready"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }

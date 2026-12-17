@@ -8,7 +8,7 @@ import { loadEnv } from '../src/config/env.js';
 async function main() {
   const env = loadEnv();
   const boss = new PgBoss({
-    connectionString: env.DATABASE_URL,
+    connectionString: env.DIRECT_DATABASE_URL || env.DATABASE_URL,
     schedule: false,
     supervise: false,
   });

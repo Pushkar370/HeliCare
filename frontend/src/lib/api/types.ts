@@ -8,6 +8,7 @@ export interface AuthUser {
   emailVerified: boolean;
   mfaEnabled?: boolean;
   mfaSetupRequired?: boolean;
+  mustChangePassword?: boolean;
 }
 
 export interface AuthResult {

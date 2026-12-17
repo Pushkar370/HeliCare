@@ -183,7 +183,9 @@ export function AdminShell() {
           </Link>
         </div>
       )}
-      <Outlet />
+      <div key={location.pathname} className="hc-route-enter">
+        <Outlet />
+      </div>
     </AdminOpsLayout>
   );
 }

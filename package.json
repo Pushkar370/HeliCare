@@ -12,6 +12,8 @@
     "migrate:up": "npm --prefix backend run migrate:up",
     "migrate:down": "npm --prefix backend run migrate:down",
     "seed": "npm --prefix backend run seed",
+    "bootstrap:admin": "npm --prefix backend run bootstrap:admin",
+    "smoke:test": "node scripts/smoke-test.mjs",
     "typecheck": "npm run typecheck --workspaces",
     "build": "npm run build --workspaces",
     "test:backend": "npm --prefix backend test",

@@ -27,11 +27,16 @@ describe('Auth lifecycle, refresh rotation + reuse detection, and CSRF protectio
     await ctx.cleanup();
   });
 
-  it('GET /health verifies database connectivity', async () => {
-    const res = await request(app).get('/health');
-    expect(res.status).toBe(200);
-    expect(res.body.status).toBe('ok');
-    expect(res.body.database).toBe('connected');
+  it('GET /health returns liveness and GET /ready verifies database connectivity', async () => {
+    const liveRes = await request(app).get('/health');
+    expect(liveRes.status).toBe(200);
+    expect(liveRes.body.status).toBe('ok');
+    expect(liveRes.body.service).toBe('helicare-api');
+
+    const readyRes = await request(app).get('/ready');
+    expect(readyRes.status).toBe(200);
+    expect(readyRes.body.status).toBe('ready');
+    expect(readyRes.body.database).toBe('connected');
   });
 
   it('registers a patient with mandatory consents, prevents role escalation, and logs audit events', async () => {

@@ -1,28 +1,21 @@
-import { loadEnv } from './config/env.js';
+import { loadEnv, validateProductionEnv } from './config/env.js';
 import { createDbPool } from './db/pool.js';
-import { DevEmailProvider, ExternalEmailAdapterStub } from './lib/email.js';
-import { LocalDiskStorageProvider, S3StorageAdapterStub } from './lib/storage.js';
+import { buildEmailProviderFromEnv } from './lib/email.js';
+import { buildStorageProviderFromEnv } from './lib/storage.js';
 import { createReminderScheduler } from './jobs/reminders.js';
 import { createApp } from './app.js';
 
 const env = loadEnv();
+validateProductionEnv(env);
 const useDbSsl = env.DATABASE_SSL ?? env.NODE_ENV === 'production';
 const pool = createDbPool(env.DATABASE_URL, { ssl: useDbSsl, max: env.DB_POOL_MAX });
 
-const emailProvider =
-  env.EMAIL_PROVIDER === 'resend'
-    ? new ExternalEmailAdapterStub()
-    : new DevEmailProvider({
-        logFilePath: env.EMAIL_PROVIDER === 'file' ? '.uploads/dev-emails.log' : undefined,
-      });
+const emailProvider = buildEmailProviderFromEnv(env);
+const storageProvider = buildStorageProviderFromEnv(env);
 
-const storageProvider =
-  env.STORAGE_PROVIDER === 's3'
-    ? new S3StorageAdapterStub()
-    : new LocalDiskStorageProvider(env.UPLOAD_DIR);
-
+const jobsDatabaseUrl = env.DIRECT_DATABASE_URL || env.DATABASE_URL;
 const reminderScheduler = env.ENABLE_REMINDER_WORKER
-  ? createReminderScheduler(pool, env.DATABASE_URL, emailProvider, {
+  ? createReminderScheduler(pool, jobsDatabaseUrl, emailProvider, {
       startWorker: true,
       storageProvider,
       retentionConfig: {

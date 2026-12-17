@@ -198,7 +198,12 @@ export function PatientShell() {
       onLogout={handleLogout}
       banner={verificationBanner}
     >
-      <Outlet />
+      <div
+        key={location.pathname.endsWith('/call') ? 'patient-call-static' : location.pathname}
+        className={location.pathname.endsWith('/call') ? undefined : 'hc-route-enter'}
+      >
+        <Outlet />
+      </div>
     </TopNavLayout>
   );
 }

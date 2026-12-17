@@ -1,0 +1,96 @@
+# Render Blueprint for Heli Care Backend & PostgreSQL 17
+# Docs: docs/HOSTING.md and docs/DEPLOYMENT.md
+# Note: Free web services sleep after 15m idle (pausing pg-boss reminders), and Render Free Postgres expires in 30 days.
+# For real clinics use `starter` web service + `basic-256mb` (or larger) managed Postgres; for a free portfolio demo, use Neon Free DB.
+
+databases:
+  - name: helicare-db
+    databaseName: helicare
+    user: helicare_owner
+    postgresMajorVersion: '17'
+    plan: basic-256mb
+    diskSizeGb: 5
+
+services:
+  - type: web
+    name: helicare-api
+    runtime: node
+    plan: starter
+    rootDir: backend
+    buildCommand: npm ci && npm run build
+    # Pre-deploy runs with owner DATABASE_URL credentials; runtime runs under least-privilege `helicare_app` role
+    preDeployCommand: npx node-pg-migrate up -m migrations && node dist/scripts/setup-pgboss.js
+    startCommand: node dist/src/server.js
+    healthCheckPath: /ready
+    autoDeployTrigger: commit
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: APP_ENV
+        value: production
+      - key: PORT
+        value: '4000'
+      - key: DATABASE_SSL
+        value: 'true'
+      - key: DB_POOL_MAX
+        value: '10'
+      - key: DEMO_MODE
+        value: 'false'
+      - key: ALLOW_DEV_INVITE_TOKEN_RESPONSE
+        value: 'false'
+      - key: COOKIE_SECURE
+        value: 'true'
+      - key: RATE_LIMIT_STORE
+        value: postgres
+      - key: STORAGE_PROVIDER
+        value: s3
+      - key: MALWARE_SCANNER
+        value: blocked
+      - key: EMAIL_PROVIDER
+        value: resend
+      - key: VIDEO_PROVIDER
+        value: daily
+      - key: ENABLE_REMINDER_WORKER
+        value: 'true'
+      - key: DATABASE_URL
+        sync: false # Set to least-privilege `helicare_app` PostgreSQL URL (or pooled URL)
+      - key: DIRECT_DATABASE_URL
+        sync: false # Set to direct non-pooled PostgreSQL URL if DATABASE_URL uses PgBouncer transaction pooling
+      - key: CORS_ORIGINS
+        sync: false # e.g. https://helicare.example
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: MFA_ENCRYPTION_KEY
+        generateValue: true
+      - key: MFA_ENCRYPTION_KEY_VERSION
+        value: v1
+      - key: FILE_SIGNING_SECRET
+        generateValue: true
+      - key: S3_BUCKET
+        sync: false
+      - key: S3_REGION
+        value: auto
+      - key: S3_ENDPOINT
+        sync: false # Set for Cloudflare R2; leave blank for AWS S3
+      - key: S3_ACCESS_KEY_ID
+        sync: false
+      - key: S3_SECRET_ACCESS_KEY
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false # e.g. Heli Care <noreply@clinic.example>
+      - key: DAILY_API_KEY
+        sync: false
+      - key: DAILY_DOMAIN
+        sync: false
+
+  # Optional dedicated background worker (recommended when scaling API > 1 instance):
+  # Set ENABLE_REMINDER_WORKER=false on `helicare-api` above and enable this service:
+  # - type: worker
+  #   name: helicare-worker
+  #   runtime: node
+  #   plan: starter
+  #   rootDir: backend
+  #   buildCommand: npm ci && npm run build
+  #   startCommand: node dist/src/worker.js

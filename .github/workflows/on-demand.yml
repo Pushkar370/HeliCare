@@ -1,0 +1,30 @@
+name: On-Demand Load & Performance
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_load_test:
+        description: Run autocannon 50-concurrency booking race and read load tests
+        type: boolean
+        default: true
+
+jobs:
+  load-test:
+    name: Concurrency & Read Load Test
+    if: inputs.run_load_test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run load test suite
+        run: npm run test:load

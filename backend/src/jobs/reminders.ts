@@ -22,6 +22,7 @@ export interface ReminderJobPayload {
 export interface ReminderScheduler {
   start(): Promise<void>;
   stop(): Promise<void>;
+  isReady(): boolean;
   scheduleAppointmentReminders(appointmentId: string, slotStart: Date): Promise<void>;
   cancelAppointmentReminders(appointmentId: string): Promise<number>;
   processReminder(payload: ReminderJobPayload): Promise<{ dispatched: boolean; reason?: string }>;
@@ -186,5 +187,8 @@ export function createReminderScheduler(
 
     cancelAppointmentReminders,
     processReminder,
+    isReady() {
+      return started;
+    },
   };
 }

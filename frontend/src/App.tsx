@@ -1,9 +1,11 @@
+import { lazy, Suspense } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from './app/AuthContext';
-import { RequireRole } from './app/RouteGuards';
+import { RequireAuth, RequireRole } from './app/RouteGuards';
 import { ToastProvider } from './components/ui';
 import { AcceptInvitePage } from './features/auth/AcceptInvitePage';
+import { ForcePasswordChangePage } from './features/auth/ForcePasswordChangePage';
 import { ForgotPasswordPage } from './features/auth/ForgotPasswordPage';
 import { LoginPage } from './features/auth/LoginPage';
 import { RegisterPage } from './features/auth/RegisterPage';
@@ -45,8 +47,9 @@ import {
   TermsOfUsePage,
 } from './features/legal/LegalPages';
 import { DesignSystemPage } from './pages/DesignSystemPage';
-import { LandingPage } from './pages/LandingPage';
 import { StatusErrorPage } from './pages/StatusErrorPage';
+
+const LandingPage = lazy(() => import('./pages/LandingPage'));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -74,7 +77,18 @@ export function App() {
           <AuthProvider>
             <Routes>
               {/* Public & Showcase */}
-              <Route path="/" element={<LandingPage />} />
+              <Route
+                path="/"
+                element={
+                  <Suspense
+                    fallback={
+                      <div className="min-h-screen bg-canvas" aria-busy="true" aria-label="Loading Heli Care" />
+                    }
+                  >
+                    <LandingPage />
+                  </Suspense>
+                }
+              />
               <Route path="/design-system" element={<DesignSystemPage />} />
               <Route path="/legal/privacy" element={<PrivacyPolicyPage />} />
               <Route path="/legal/terms" element={<TermsOfUsePage />} />
@@ -87,6 +101,14 @@ export function App() {
               <Route path="/forgot-password" element={<ForgotPasswordPage />} />
               <Route path="/reset-password" element={<ResetPasswordPage />} />
               <Route path="/accept-invite" element={<AcceptInvitePage />} />
+              <Route
+                path="/change-password"
+                element={
+                  <RequireAuth>
+                    <ForcePasswordChangePage />
+                  </RequireAuth>
+                }
+              />
 
               {/* Patient Portal (Real API + Role Guard) */}
               <Route

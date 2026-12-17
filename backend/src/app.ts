@@ -17,15 +17,13 @@ import {
 } from './middleware/rateLimit.js';
 import { createErrorHandler } from './middleware/errorHandler.js';
 import {
-  DevEmailProvider,
+  buildEmailProviderFromEnv,
   EmailProvider,
-  ExternalEmailAdapterStub,
 } from './lib/email.js';
 import {
-  LocalDiskStorageProvider,
+  buildMalwareScannerFromEnv,
+  buildStorageProviderFromEnv,
   MalwareScanner,
-  NoopMalwareScanner,
-  S3StorageAdapterStub,
   StorageProvider,
 } from './lib/storage.js';
 import {
@@ -61,7 +59,7 @@ import { createVideoController } from './controllers/video.controller.js';
 import { createMfaController } from './controllers/mfa.controller.js';
 import { createPrivacyController } from './controllers/privacy.controller.js';
 import { createAuthRoutes } from './routes/auth.routes.js';
-import { createHealthRoutes } from './routes/health.routes.js';
+import { createHealthRoutes, createReadyRoutes } from './routes/health.routes.js';
 import { createAccessRoutes } from './routes/access.routes.js';
 import { createDoctorsRoutes } from './routes/doctors.routes.js';
 import { createAppointmentsRoutes } from './routes/appointments.routes.js';
@@ -146,6 +144,14 @@ export function createApp(pool: Pool, env: AppEnv, deps: AppDependencies = {}) {
     next();
   });
 
+  const connectSrc = [
+    "'self'",
+    'https://*.daily.co',
+    'wss://*.daily.co',
+    ...(env.CSP_CONNECT_EXTRA ?? []),
+  ];
+  const frameSrc = ["'self'", 'https://*.daily.co', ...(env.CSP_FRAME_EXTRA ?? [])];
+
   app.use(
     helmet({
       hsts: { maxAge: 31536000, includeSubDomains: true },
@@ -157,8 +163,8 @@ export function createApp(pool: Pool, env: AppEnv, deps: AppDependencies = {}) {
           styleSrc: ["'self'", "'unsafe-inline'"],
           imgSrc: ["'self'", 'data:', 'blob:'],
           fontSrc: ["'self'", 'data:'],
-          connectSrc: ["'self'", 'https://*.daily.co', 'wss://*.daily.co'],
-          frameSrc: ["'self'", 'https://*.daily.co'],
+          connectSrc,
+          frameSrc,
           mediaSrc: ["'self'", 'blob:', 'https://*.daily.co'],
           objectSrc: ["'none'"],
           frameAncestors: ["'none'"],
@@ -198,21 +204,13 @@ export function createApp(pool: Pool, env: AppEnv, deps: AppDependencies = {}) {
 
   // Providers & middleware
   const emailProvider: EmailProvider =
-    deps.emailProvider ??
-    (env.EMAIL_PROVIDER === 'resend'
-      ? new ExternalEmailAdapterStub()
-      : new DevEmailProvider({
-          logger,
-          logFilePath: env.EMAIL_PROVIDER === 'file' ? '.uploads/dev-emails.log' : undefined,
-        }));
+    deps.emailProvider ?? buildEmailProviderFromEnv(env, logger);
 
   const storageProvider: StorageProvider =
-    deps.storageProvider ??
-    (env.STORAGE_PROVIDER === 's3'
-      ? new S3StorageAdapterStub()
-      : new LocalDiskStorageProvider(env.UPLOAD_DIR));
+    deps.storageProvider ?? buildStorageProviderFromEnv(env);
 
-  const malwareScanner: MalwareScanner = deps.malwareScanner ?? new NoopMalwareScanner();
+  const malwareScanner: MalwareScanner =
+    deps.malwareScanner ?? buildMalwareScannerFromEnv(env);
 
   const videoProvider: VideoProvider =
     deps.videoProvider ??
@@ -220,30 +218,40 @@ export function createApp(pool: Pool, env: AppEnv, deps: AppDependencies = {}) {
       ? new DailyVideoProvider(env.DAILY_API_KEY ?? '')
       : new FakeVideoProvider(env.FILE_SIGNING_SECRET));
 
+  const rateLimitStoreCfg = {
+    pool,
+    usePostgres: env.RATE_LIMIT_STORE === 'postgres',
+  };
+
   const { requireAuth, requireRole } = createAuthMiddleware(pool, env.JWT_ACCESS_SECRET);
   const csrfProtection = createCsrfProtection(env.CORS_ORIGINS, env.NODE_ENV === 'production');
   const loginRateLimiter = createLoginRateLimiter(
     env.LOGIN_RATE_LIMIT_WINDOW_MS,
     env.LOGIN_RATE_LIMIT_MAX,
+    rateLimitStoreCfg,
   );
   const publicRateLimiter = createPublicReadRateLimiter(
     env.PUBLIC_RATE_LIMIT_WINDOW_MS,
     env.PUBLIC_RATE_LIMIT_MAX,
+    rateLimitStoreCfg,
   );
   const uploadRateLimiter = createUserActionRateLimiter(
     env.PUBLIC_RATE_LIMIT_WINDOW_MS,
     env.UPLOAD_RATE_LIMIT_MAX,
     'upload',
+    rateLimitStoreCfg,
   );
   const videoJoinRateLimiter = createUserActionRateLimiter(
     env.PUBLIC_RATE_LIMIT_WINDOW_MS,
     env.VIDEO_JOIN_RATE_LIMIT_MAX,
     'video-join',
+    rateLimitStoreCfg,
   );
   const mfaRateLimiter = createUserActionRateLimiter(
     env.PUBLIC_RATE_LIMIT_WINDOW_MS,
     env.MFA_RATE_LIMIT_MAX,
     'mfa-verify',
+    rateLimitStoreCfg,
   );
 
   // Services
@@ -268,7 +276,7 @@ export function createApp(pool: Pool, env: AppEnv, deps: AppDependencies = {}) {
   const authController = createAuthController(authService, env);
   const mfaController = createMfaController(mfaService);
   const privacyController = createPrivacyController(privacyService, env);
-  const healthController = createHealthController(pool);
+  const healthController = createHealthController(pool, deps.reminderScheduler);
   const accessController = createAccessController(accessService);
   const doctorsController = createDoctorsController(doctorsService, env);
   const appointmentsController = createAppointmentsController(appointmentsService);
@@ -281,8 +289,11 @@ export function createApp(pool: Pool, env: AppEnv, deps: AppDependencies = {}) {
 
   // Routes
   const healthRouter = createHealthRoutes(healthController);
+  const readyRouter = createReadyRoutes(healthController);
   app.use('/health', healthRouter);
   app.use('/api/health', healthRouter);
+  app.use('/ready', readyRouter);
+  app.use('/api/ready', readyRouter);
 
   app.use(
     '/api/auth',

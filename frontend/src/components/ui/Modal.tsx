@@ -1,6 +1,7 @@
-import React, { useEffect, useId, useRef } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { AlertCircle, X } from 'lucide-react';
 import { cn } from '../../lib/cn';
+import { prefersReducedMotion } from '../../lib/motion';
 
 export interface ModalProps {
   open: boolean;
@@ -27,6 +28,28 @@ export function Modal({
   const descId = useId();
   const closeRef = useRef<HTMLButtonElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
+  const [rendered, setRendered] = useState(open);
+  const [closing, setClosing] = useState(false);
+
+  useEffect(() => {
+    if (open) {
+      setRendered(true);
+      setClosing(false);
+      return;
+    }
+    if (!rendered) return;
+    if (prefersReducedMotion()) {
+      setRendered(false);
+      setClosing(false);
+      return;
+    }
+    setClosing(true);
+    const timer = window.setTimeout(() => {
+      setRendered(false);
+      setClosing(false);
+    }, 150);
+    return () => window.clearTimeout(timer);
+  }, [open, rendered]);
 
   useEffect(() => {
     if (!open) return;
@@ -45,13 +68,15 @@ export function Modal({
     };
   }, [open, onClose]);
 
-  if (!open) return null;
+  if (!rendered) return null;
 
   const widthClass = size === 'sm' ? 'max-w-md' : size === 'lg' ? 'max-w-2xl' : 'max-w-lg';
+  const dataState = closing ? 'closed' : 'open';
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink-primary/45 backdrop-blur-[2px]"
+      data-state={dataState}
+      className="hc-dialog-backdrop fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink-primary/45 backdrop-blur-[2px]"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -61,6 +86,7 @@ export function Modal({
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={description ? descId : undefined}
+        data-state={dataState}
         className={cn(
           'hc-dialog-panel w-full rounded-modal border border-border-hairline bg-surface shadow-modal',
           widthClass,

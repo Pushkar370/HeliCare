@@ -13,20 +13,21 @@ export interface TestDbContext {
 }
 
 export async function startTestDb(dbName: string): Promise<TestDbContext> {
+  const host = process.env.CI_POSTGRES_HOST || '127.0.0.1';
   const port = process.env.TEST_PG_PORT;
   if (!port) {
     throw new Error('TEST_PG_PORT not set by globalSetup');
   }
 
   const adminClient = new Client({
-    connectionString: `postgres://postgres:postgres@127.0.0.1:${port}/postgres`,
+    connectionString: `postgres://postgres:postgres@${host}:${port}/postgres`,
   });
   await adminClient.connect();
   await adminClient.query(`DROP DATABASE IF EXISTS "${dbName}" WITH (FORCE)`);
   await adminClient.query(`CREATE DATABASE "${dbName}"`);
   await adminClient.end();
 
-  const databaseUrl = `postgres://postgres:postgres@127.0.0.1:${port}/${dbName}`;
+  const databaseUrl = `postgres://postgres:postgres@${host}:${port}/${dbName}`;
   const pool = createDbPool(databaseUrl);
 
   const env = loadEnv({

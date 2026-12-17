@@ -31,16 +31,16 @@ interface StatusVisual {
   label: string;
   fill: string;
   patternId: string;
-  badgeTone: 'success' | 'cobalt' | 'pine' | 'amber' | 'danger' | 'neutral';
+  badgeTone: 'success' | 'cobalt' | 'pine' | 'terracotta' | 'amber' | 'danger' | 'neutral';
 }
 
 const STATUS_SERIES: StatusVisual[] = [
-  { key: 'completed', label: 'Completed', fill: '#116240', patternId: 'pat-completed', badgeTone: 'success' },
-  { key: 'confirmed', label: 'Confirmed', fill: '#1B5E9E', patternId: 'pat-confirmed', badgeTone: 'cobalt' },
+  { key: 'completed', label: 'Completed', fill: '#176042', patternId: 'pat-completed', badgeTone: 'success' },
+  { key: 'confirmed', label: 'Confirmed', fill: '#2D6A5B', patternId: 'pat-confirmed', badgeTone: 'pine' },
   { key: 'booked', label: 'Booked', fill: '#0F5C4D', patternId: 'pat-booked', badgeTone: 'pine' },
-  { key: 'in_progress', label: 'In Progress', fill: '#0284C7', patternId: 'pat-in-progress', badgeTone: 'cobalt' },
+  { key: 'in_progress', label: 'In Progress', fill: '#A64428', patternId: 'pat-in-progress', badgeTone: 'terracotta' },
   { key: 'cancelled', label: 'Cancelled', fill: '#B42318', patternId: 'pat-cancelled', badgeTone: 'danger' },
-  { key: 'no_show', label: 'No Show', fill: '#92400E', patternId: 'pat-no-show', badgeTone: 'amber' },
+  { key: 'no_show', label: 'No Show', fill: '#8A4F00', patternId: 'pat-no-show', badgeTone: 'amber' },
 ];
 
 export function AdminAnalyticsPage() {
@@ -153,7 +153,7 @@ export function AdminAnalyticsPage() {
         />
       ) : analytics ? (
         <>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="hc-stagger grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <Card>
               <CardHeader>
                 <div className="flex items-center justify-between gap-2">
@@ -161,7 +161,9 @@ export function AdminAnalyticsPage() {
                   <Activity className="h-4 w-4 text-accent-pine" aria-hidden="true" />
                 </div>
                 <CardTitle className="font-mono text-display-md text-ink-primary mt-2">
-                  {analytics.summary.totalAppointments}
+                  <span key={analytics.summary.totalAppointments} className="hc-kpi-value">
+                    {analytics.summary.totalAppointments}
+                  </span>
                 </CardTitle>
               </CardHeader>
               <CardContent>
@@ -178,7 +180,9 @@ export function AdminAnalyticsPage() {
                   <Stethoscope className="h-4 w-4 text-action" aria-hidden="true" />
                 </div>
                 <CardTitle className="font-mono text-display-md text-ink-primary mt-2">
-                  {analytics.summary.activeDoctorsCount}
+                  <span key={analytics.summary.activeDoctorsCount} className="hc-kpi-value">
+                    {analytics.summary.activeDoctorsCount}
+                  </span>
                 </CardTitle>
               </CardHeader>
               <CardContent>
@@ -195,7 +199,9 @@ export function AdminAnalyticsPage() {
                   <UserPlus className="h-4 w-4 text-status-success" aria-hidden="true" />
                 </div>
                 <CardTitle className="font-mono text-display-md text-ink-primary mt-2">
-                  {analytics.summary.newPatientsCount}
+                  <span key={analytics.summary.newPatientsCount} className="hc-kpi-value">
+                    {analytics.summary.newPatientsCount}
+                  </span>
                 </CardTitle>
               </CardHeader>
               <CardContent>
@@ -212,7 +218,9 @@ export function AdminAnalyticsPage() {
                   <ShieldCheck className="h-4 w-4 text-status-warning" aria-hidden="true" />
                 </div>
                 <CardTitle className="font-mono text-display-md text-ink-primary mt-2">
-                  {analytics.summary.noShowRatePct.toFixed(1)}%
+                  <span key={analytics.summary.noShowRatePct} className="hc-kpi-value">
+                    {analytics.summary.noShowRatePct.toFixed(1)}%
+                  </span>
                 </CardTitle>
               </CardHeader>
               <CardContent>
@@ -393,6 +401,8 @@ export function AdminAnalyticsPage() {
                                           height={h}
                                           fill={`url(#${series.patternId})`}
                                           rx="1"
+                                          className="hc-chart-bar"
+                                          style={{ animationDelay: `${Math.min(idx * 18, 220)}ms` }}
                                         >
                                           <title>
                                             {`${formatFriendlyDayMonth(day.date)} — ${series.label}: ${val}`}
@@ -498,8 +508,11 @@ export function AdminAnalyticsPage() {
                             aria-label={`${series.label}: ${count} appointments (${pct}%)`}
                           >
                             <div
-                              className="h-full rounded-full transition-[width] duration-300 ease-out-ui"
-                              style={{ width: `${pct}%`, backgroundColor: series.fill }}
+                              className="h-full w-full origin-left rounded-full transition-transform duration-200 ease-out-ui"
+                              style={{
+                                transform: `scaleX(${Math.max(0, Math.min(1, pct / 100))})`,
+                                backgroundColor: series.fill,
+                              }}
                             />
                           </div>
                         </li>

@@ -117,7 +117,7 @@ export function PatientOverviewPage() {
               />
             </div>
           ) : nextAppointment ? (
-            <Card className="w-full flex flex-col justify-between border-action/30">
+            <Card className="hc-content-reveal w-full flex flex-col justify-between border-action/30">
               <CardHeader className="flex flex-row items-start justify-between gap-3">
                 <div>
                   <Badge tone={statusBadgeTone(nextAppointment.status)}>
@@ -189,15 +189,18 @@ export function PatientOverviewPage() {
           )}
         </div>
 
-        <div className="lg:col-span-5 grid gap-4">
+        <div className="hc-stagger lg:col-span-5 grid gap-4 auto-rows-fr">
           <Link
             to="/patient/appointments"
-            className="group block rounded-card border border-border-hairline bg-surface p-5 shadow-card transition-colors hover:border-action/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-action"
+            className="hc-hover-lift group flex items-center rounded-card border border-border-hairline bg-surface p-5 shadow-card transition-colors hover:border-action/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-action"
           >
-            <div className="flex items-center justify-between gap-3">
+            <div className="w-full flex items-center justify-between gap-3">
               <div className="space-y-1">
                 <p className="text-caption font-medium text-ink-secondary">Total visits</p>
-                <p className="text-title-lg font-semibold tabular-nums text-ink-primary">
+                <p
+                  key={appointmentsQuery.data?.pagination.total ?? 0}
+                  className="hc-kpi-value text-title-lg font-semibold tabular-nums text-ink-primary"
+                >
                   {appointmentsQuery.data?.pagination.total ?? 0}
                 </p>
               </div>
@@ -210,12 +213,15 @@ export function PatientOverviewPage() {
 
           <Link
             to="/patient/prescriptions"
-            className="group block rounded-card border border-border-hairline bg-surface p-5 shadow-card transition-colors hover:border-action/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-action"
+            className="hc-hover-lift group block rounded-card border border-border-hairline bg-surface p-5 shadow-card transition-colors hover:border-action/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-action"
           >
             <div className="flex items-center justify-between gap-3">
               <div className="space-y-1">
                 <p className="text-caption font-medium text-ink-secondary">Issued Prescriptions</p>
-                <p className="text-title-lg font-semibold tabular-nums text-ink-primary">
+                <p
+                  key={prescriptionsQuery.data?.pagination.total ?? 0}
+                  className="hc-kpi-value text-title-lg font-semibold tabular-nums text-ink-primary"
+                >
                   {prescriptionsQuery.data?.pagination.total ?? 0}
                 </p>
               </div>
@@ -228,12 +234,15 @@ export function PatientOverviewPage() {
 
           <Link
             to="/patient/records"
-            className="group block rounded-card border border-border-hairline bg-surface p-5 shadow-card transition-colors hover:border-action/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-action"
+            className="hc-hover-lift group block rounded-card border border-border-hairline bg-surface p-5 shadow-card transition-colors hover:border-action/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-action"
           >
             <div className="flex items-center justify-between gap-3">
               <div className="space-y-1">
                 <p className="text-caption font-medium text-ink-secondary">Health Records</p>
-                <p className="text-title-lg font-semibold tabular-nums text-ink-primary">
+                <p
+                  key={recordsQuery.data?.pagination.total ?? 0}
+                  className="hc-kpi-value text-title-lg font-semibold tabular-nums text-ink-primary"
+                >
                   {recordsQuery.data?.pagination.total ?? 0}
                 </p>
               </div>

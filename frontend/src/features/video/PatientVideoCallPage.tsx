@@ -263,7 +263,7 @@ export function PatientVideoCallPage() {
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="relative aspect-video rounded-control border border-border-hairline bg-[#0C141D] overflow-hidden flex items-center justify-center">
+              <div className="relative aspect-video rounded-control border border-border-hairline bg-ink-primary overflow-hidden flex items-center justify-center">
                 {media.stream && media.hasVideoTrack && media.videoEnabled ? (
                   <video
                     ref={previewVideoRef}
@@ -469,7 +469,7 @@ export function PatientVideoCallPage() {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-5">
-            <div className="relative aspect-video rounded-control border border-border-hairline bg-[#0C141D] overflow-hidden flex items-center justify-center">
+            <div className="relative aspect-video rounded-control border border-border-hairline bg-ink-primary overflow-hidden flex items-center justify-center">
               {media.stream && media.hasVideoTrack && media.videoEnabled ? (
                 <video
                   ref={previewVideoRef}
@@ -483,7 +483,8 @@ export function PatientVideoCallPage() {
                   {media.status === 'no_camera_audio_only' ? 'Audio-only ready' : 'Camera paused'}
                 </p>
               )}
-              <span className="absolute top-3 left-3 rounded-full bg-black/65 px-3 py-1 text-caption font-medium text-white">
+              <span className="inline-flex items-center gap-2 absolute top-3 left-3 rounded-full bg-black/65 px-3 py-1 text-caption font-medium text-white">
+                <span className="hc-wait-pulse inline-block h-2 w-2 rounded-full bg-hero-accent" aria-hidden="true" />
                 Checking in • Connected to waiting room
               </span>
             </div>

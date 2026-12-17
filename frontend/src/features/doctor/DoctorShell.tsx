@@ -195,7 +195,12 @@ export function DoctorShell() {
           </Link>
         </div>
       )}
-      <Outlet />
+      <div
+        key={location.pathname.endsWith('/call') ? 'doctor-call-static' : location.pathname}
+        className={location.pathname.endsWith('/call') ? undefined : 'hc-route-enter'}
+      >
+        <Outlet />
+      </div>
     </SidebarRailLayout>
   );
 }

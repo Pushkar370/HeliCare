@@ -13,18 +13,18 @@ export function BrandMark({ light = false }: { light?: boolean }) {
           width="26"
           height="26"
           rx="6"
-          fill={light ? '#5EEAD4' : '#0F5C4D'}
+          fill={light ? '#FFFFFF' : '#0F5C4D'}
         />
         <path
           d="M13 6.5V19.5M6.5 13H19.5"
-          stroke={light ? '#0C141D' : '#FFFFFF'}
+          stroke={light ? '#0F5C4D' : '#FFFFFF'}
           strokeWidth="2.4"
           strokeLinecap="round"
         />
       </svg>
       <span
         className={`whitespace-nowrap text-title-md font-semibold tracking-tight ${
-          light ? 'text-hero-ink' : 'text-ink-primary'
+          light ? 'text-white' : 'text-ink-primary'
         }`}
       >
         Heli Care

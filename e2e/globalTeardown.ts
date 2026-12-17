@@ -38,7 +38,9 @@ export default async function globalTeardown() {
   }
 
   try {
-    fs.rmSync(state.pgDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 });
+    if (state.pgDir) {
+      fs.rmSync(state.pgDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 });
+    }
     fs.rmSync(state.uploadDir, { recursive: true, force: true });
   } catch {
     // Windows file handle cleanup tolerance

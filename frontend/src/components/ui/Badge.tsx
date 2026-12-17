@@ -1,7 +1,7 @@
 import React from 'react';
 import { cn } from '../../lib/cn';
 
-export type BadgeTone = 'neutral' | 'pine' | 'cobalt' | 'success' | 'warning' | 'danger';
+export type BadgeTone = 'neutral' | 'pine' | 'cobalt' | 'terracotta' | 'success' | 'warning' | 'danger';
 
 export interface BadgeProps {
   tone?: BadgeTone;
@@ -14,7 +14,8 @@ export interface BadgeProps {
 const TONE_CLASSES: Record<BadgeTone, string> = {
   neutral: 'bg-subtle text-ink-primary border-border-hairline',
   pine: 'bg-brand-tint text-brand border-brand/20',
-  cobalt: 'bg-action-tint text-action border-action/20',
+  cobalt: 'bg-brand-tint text-brand border-brand/20',
+  terracotta: 'bg-warm-tint text-warm border-warm/20',
   success: 'bg-status-success-bg text-status-success border-status-success/20',
   warning: 'bg-status-warning-bg text-status-warning border-status-warning/20',
   danger: 'bg-status-danger-bg text-status-danger border-status-danger/20',

@@ -1,6 +1,13 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  PutObjectCommand,
+  S3Client,
+} from '@aws-sdk/client-s3';
+import { AppError } from './errors.js';
 
 export interface StorageProvider {
   readonly providerName: 'local' | 's3';
@@ -29,6 +36,22 @@ export class NoopMalwareScanner implements MalwareScanner {
 
   async scan(_buffer: Buffer, _mimeType: string): Promise<MalwareScanResult> {
     return { clean: true, scanner: 'noop-dev-scanner' };
+  }
+}
+
+/**
+ * Default production fail-closed guard: rejects uploads until a real AV scanner
+ * (e.g. ClamAV, cloud AV, or quarantine-bucket workflow) is configured or switched.
+ */
+export class UnconfiguredMalwareScanner implements MalwareScanner {
+  public readonly isProductionReady = false;
+
+  async scan(_buffer: Buffer, _mimeType: string): Promise<MalwareScanResult> {
+    throw new AppError(
+      503,
+      'MALWARE_SCANNER_NOT_CONFIGURED',
+      'File uploads are blocked in production until malware scanning is configured',
+    );
   }
 }
 
@@ -66,17 +89,141 @@ export class LocalDiskStorageProvider implements StorageProvider {
   }
 }
 
-export class S3StorageAdapterStub implements StorageProvider {
+export interface S3ClientLike {
+  send(command: unknown): Promise<unknown>;
+}
+
+export interface S3StorageConfig {
+  bucket: string;
+  region?: string;
+  endpoint?: string;
+  accessKeyId?: string;
+  secretAccessKey?: string;
+  forcePathStyle?: boolean;
+  client?: S3ClientLike;
+}
+
+/**
+ * S3-compatible object storage adapter supporting AWS S3, Cloudflare R2, MinIO, and Backblaze B2.
+ * All objects stay private (no public bucket ACLs); downloads still flow through short-lived HMAC endpoints.
+ */
+export class S3CompatibleStorageProvider implements StorageProvider {
   public readonly providerName = 's3' as const;
-  async putObject(): Promise<void> {
-    throw new Error('S3 storage adapter requires bucket credentials configuration');
+  private readonly bucket: string;
+  private readonly client: S3ClientLike;
+  private readonly useAwsSse: boolean;
+
+  constructor(config: S3StorageConfig) {
+    if (!config.bucket) {
+      throw new Error('S3_BUCKET is required for S3CompatibleStorageProvider');
+    }
+    this.bucket = config.bucket;
+    this.useAwsSse = !config.endpoint;
+
+    if (config.client) {
+      this.client = config.client;
+    } else {
+      if (!config.accessKeyId || !config.secretAccessKey) {
+        throw new Error('S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY are required for S3 storage');
+      }
+      this.client = new S3Client({
+        region: config.region || 'auto',
+        endpoint: config.endpoint || undefined,
+        forcePathStyle: Boolean(config.forcePathStyle),
+        credentials: {
+          accessKeyId: config.accessKeyId,
+          secretAccessKey: config.secretAccessKey,
+        },
+      });
+    }
   }
-  async getObject(): Promise<Buffer> {
-    throw new Error('S3 storage adapter requires bucket credentials configuration');
+
+  async putObject(key: string, data: Buffer, contentType: string): Promise<void> {
+    await this.client.send(
+      new PutObjectCommand({
+        Bucket: this.bucket,
+        Key: key,
+        Body: data,
+        ContentType: contentType,
+        ...(this.useAwsSse ? { ServerSideEncryption: 'AES256' } : {}),
+      }),
+    );
   }
-  async deleteObject(): Promise<void> {
-    throw new Error('S3 storage adapter requires bucket credentials configuration');
+
+  async getObject(key: string): Promise<Buffer> {
+    const res = (await this.client.send(
+      new GetObjectCommand({
+        Bucket: this.bucket,
+        Key: key,
+      }),
+    )) as {
+      Body?: {
+        transformToByteArray?: () => Promise<Uint8Array>;
+        [Symbol.asyncIterator]?: () => AsyncIterator<Uint8Array | string>;
+      };
+    };
+
+    if (!res?.Body) {
+      throw new Error('Empty response body from S3 object store');
+    }
+    if (typeof res.Body.transformToByteArray === 'function') {
+      const bytes = await res.Body.transformToByteArray();
+      return Buffer.from(bytes);
+    }
+    if (typeof res.Body[Symbol.asyncIterator] === 'function') {
+      const chunks: Buffer[] = [];
+      for await (const chunk of res.Body as AsyncIterable<Uint8Array | string>) {
+        chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : Buffer.from(chunk));
+      }
+      return Buffer.concat(chunks);
+    }
+    throw new Error('Unsupported S3 response body stream');
   }
+
+  async deleteObject(key: string): Promise<void> {
+    await this.client.send(
+      new DeleteObjectCommand({
+        Bucket: this.bucket,
+        Key: key,
+      }),
+    );
+  }
+}
+
+export function buildStorageProviderFromEnv(env: {
+  STORAGE_PROVIDER: 'local' | 's3';
+  UPLOAD_DIR: string;
+  S3_BUCKET?: string;
+  S3_REGION?: string;
+  S3_ENDPOINT?: string;
+  S3_ACCESS_KEY_ID?: string;
+  S3_SECRET_ACCESS_KEY?: string;
+  S3_FORCE_PATH_STYLE?: boolean;
+}): StorageProvider {
+  if (env.STORAGE_PROVIDER === 's3') {
+    return new S3CompatibleStorageProvider({
+      bucket: env.S3_BUCKET ?? '',
+      region: env.S3_REGION,
+      endpoint: env.S3_ENDPOINT,
+      accessKeyId: env.S3_ACCESS_KEY_ID,
+      secretAccessKey: env.S3_SECRET_ACCESS_KEY,
+      forcePathStyle: env.S3_FORCE_PATH_STYLE,
+    });
+  }
+  return new LocalDiskStorageProvider(env.UPLOAD_DIR);
+}
+
+export function buildMalwareScannerFromEnv(env: {
+  NODE_ENV: 'development' | 'test' | 'production';
+  MALWARE_SCANNER: 'noop' | 'blocked' | 'allow_unscanned';
+}): MalwareScanner {
+  if (env.MALWARE_SCANNER === 'blocked') {
+    return new UnconfiguredMalwareScanner();
+  }
+  if (env.NODE_ENV === 'production' && env.MALWARE_SCANNER !== 'allow_unscanned') {
+    return new UnconfiguredMalwareScanner();
+  }
+  return new NoopMalwareScanner();
 }
 
 export type AllowedReportMime = 'application/pdf' | 'image/png' | 'image/jpeg';

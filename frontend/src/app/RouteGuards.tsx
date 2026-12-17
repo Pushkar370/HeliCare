@@ -1,4 +1,5 @@
 import React from 'react';
+import { Navigate } from 'react-router-dom';
 import { UserRole } from '../lib/api/types';
 import { useAuth } from './AuthContext';
 import { SkeletonCard } from '../components/ui';
@@ -34,6 +35,7 @@ export function RequireRole({
   const { user, isLoading } = useAuth();
   if (isLoading) return <AuthLoadingShell />;
   if (!user) return <StatusErrorPage status={401} />;
+  if (user.mustChangePassword) return <Navigate to="/change-password" replace />;
   if (!allowedRoles.includes(user.role)) return <StatusErrorPage status={403} />;
   return <>{children}</>;
 }

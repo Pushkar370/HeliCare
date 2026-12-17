@@ -35,7 +35,8 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON
   notifications,
   video_rooms,
   mfa_recovery_codes,
-  patient_data_requests
+  patient_data_requests,
+  rate_limit_buckets
 TO helicare_app;
 
 -- Append-only ledger: strictly INSERT + SELECT on audit_logs (NEVER UPDATE/DELETE/TRUNCATE)

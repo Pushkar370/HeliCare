@@ -24,6 +24,11 @@ let pgInstance: EmbeddedPostgres | null = null;
 let dataDir = '';
 
 export async function setup() {
+  if (process.env.CI_POSTGRES_HOST) {
+    process.env.TEST_PG_PORT = process.env.CI_POSTGRES_PORT || '5432';
+    return;
+  }
+
   const port = await getFreePort();
   dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'helicare-pg-shared-'));
   pgInstance = new EmbeddedPostgres({

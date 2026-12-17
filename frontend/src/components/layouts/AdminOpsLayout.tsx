@@ -54,7 +54,7 @@ export function AdminOpsLayout({
               {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
             </button>
             <Link to="/admin" className="inline-flex items-center gap-2 font-semibold text-white whitespace-nowrap">
-              <span className="flex h-6 w-6 items-center justify-center rounded bg-hero-accent text-hero-bg font-bold text-xs">
+              <span className="flex h-6 w-6 items-center justify-center rounded bg-brand-tint text-brand font-bold text-xs">
                 +
               </span>
               <span>Heli Care</span>
@@ -81,7 +81,7 @@ export function AdminOpsLayout({
                 >
                   <Bell className="h-4 w-4" aria-hidden="true" />
                   {unreadCount > 0 && (
-                    <span className="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-hero-accent px-1 text-caption leading-none font-mono font-semibold text-hero-bg">
+                    <span className="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand-tint px-1 text-caption leading-none font-mono font-semibold text-brand">
                       {unreadCount > 99 ? '99+' : unreadCount}
                     </span>
                   )}

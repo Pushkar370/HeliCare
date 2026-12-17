@@ -18,6 +18,9 @@ const IDS = {
 };
 
 export async function seedDatabase(pool: Pool): Promise<void> {
+  if (process.env.NODE_ENV === 'production' || process.env.APP_ENV === 'production') {
+    throw new Error('Refusing to run synthetic demo seed in production');
+  }
   const demoPasswordHash = await hashPassword('DemoPass!2026');
 
   await withTransaction(pool, async (client) => {
@@ -156,6 +159,10 @@ export async function seedDatabase(pool: Pool): Promise<void> {
 // Run when executed directly via CLI
 const isDirectRun = process.argv[1]?.replace(/\\/g, '/').endsWith('/seeds/seed.ts');
 if (isDirectRun) {
+  if (process.env.NODE_ENV === 'production' || process.env.APP_ENV === 'production') {
+    console.error('Refusing to run synthetic demo seed in production.');
+    process.exit(1);
+  }
   const env = loadEnv();
   const pool = createDbPool(env.DATABASE_URL);
   seedDatabase(pool)

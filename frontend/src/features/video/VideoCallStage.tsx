@@ -177,7 +177,7 @@ export function VideoCallStage({
   const effectiveStatus = !isOnline ? 'reconnecting' : connectionState;
 
   return (
-    <div className="w-full max-w-full min-w-0 rounded-card border border-border-hairline bg-[#0C141D] text-white overflow-hidden shadow-elevated">
+    <div className="w-full max-w-full min-w-0 rounded-card border border-border-hairline bg-ink-primary text-white overflow-hidden shadow-elevated">
       {/* Top Clinical Call Status Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-3 sm:px-4 py-3">
         <div className="flex flex-wrap items-center gap-2 min-w-0">

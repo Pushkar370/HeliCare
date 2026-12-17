@@ -48,6 +48,7 @@ export interface AuthResult {
     emailVerified: boolean;
     mfaEnabled?: boolean;
     mfaSetupRequired?: boolean;
+    mustChangePassword?: boolean;
   };
 }
 
@@ -191,9 +192,10 @@ export function createAuthService(
         failed_login_attempts: number;
         locked_until: Date | null;
         mfa_enabled: boolean;
+        must_change_password: boolean;
       }>(
         `SELECT id, email, password_hash, full_name, role, is_active, email_verified_at,
-                failed_login_attempts, locked_until, mfa_enabled
+                failed_login_attempts, locked_until, mfa_enabled, must_change_password
          FROM users WHERE email = $1`,
         [normalizedEmail],
       );
@@ -291,6 +293,7 @@ export function createAuthService(
             emailVerified: user.email_verified_at !== null,
             mfaEnabled: true,
             mfaSetupRequired: false,
+            mustChangePassword: user.must_change_password,
           },
         };
       }
@@ -346,6 +349,7 @@ export function createAuthService(
           emailVerified: user.email_verified_at !== null,
           mfaEnabled: false,
           mfaSetupRequired: isMfaMandatoryForRole(user.role),
+          mustChangePassword: user.must_change_password,
         },
       };
     },
@@ -377,8 +381,9 @@ export function createAuthService(
         is_active: boolean;
         email_verified_at: Date | null;
         mfa_enabled: boolean;
+        must_change_password: boolean;
       }>(
-        `SELECT id, email, full_name, role, is_active, email_verified_at, mfa_enabled
+        `SELECT id, email, full_name, role, is_active, email_verified_at, mfa_enabled, must_change_password
          FROM users WHERE id = $1`,
         [claims.sub],
       );
@@ -433,6 +438,7 @@ export function createAuthService(
           emailVerified: user.email_verified_at !== null,
           mfaEnabled: user.mfa_enabled,
           mfaSetupRequired: isMfaMandatoryForRole(user.role) && !user.mfa_enabled,
+          mustChangePassword: user.must_change_password,
         },
       };
     },
@@ -455,9 +461,11 @@ export function createAuthService(
         is_active: boolean;
         email_verified_at: Date | null;
         mfa_enabled: boolean;
+        must_change_password: boolean;
       }>(
         `SELECT rt.id, rt.user_id, rt.family_id, rt.expires_at, rt.revoked_at,
-                u.email, u.full_name, u.role, u.is_active, u.email_verified_at, u.mfa_enabled
+                u.email, u.full_name, u.role, u.is_active, u.email_verified_at, u.mfa_enabled,
+                u.must_change_password
          FROM refresh_tokens rt
          JOIN users u ON u.id = rt.user_id
          WHERE rt.token_hash = $1`,
@@ -538,6 +546,7 @@ export function createAuthService(
           emailVerified: row.email_verified_at !== null,
           mfaEnabled: row.mfa_enabled,
           mfaSetupRequired: isMfaMandatoryForRole(row.role) && !row.mfa_enabled,
+          mustChangePassword: row.must_change_password,
         },
       };
     },
@@ -574,9 +583,11 @@ export function createAuthService(
         is_active: boolean;
         email_verified_at: Date | null;
         mfa_enabled: boolean;
+        must_change_password: boolean;
         created_at: Date;
       }>(
-        `SELECT id, email, full_name, role, is_active, email_verified_at, mfa_enabled, created_at
+        `SELECT id, email, full_name, role, is_active, email_verified_at, mfa_enabled,
+                must_change_password, created_at
          FROM users WHERE id = $1`,
         [userId],
       );
@@ -604,6 +615,7 @@ export function createAuthService(
         emailVerified: user.email_verified_at !== null,
         mfaEnabled: user.mfa_enabled,
         mfaSetupRequired: isMfaMandatoryForRole(user.role) && !user.mfa_enabled,
+        mustChangePassword: user.must_change_password,
         createdAt: user.created_at,
         consents: consentsRes.rows,
       };
@@ -1018,7 +1030,11 @@ export function createAuthService(
 
         const revokedOthersCount = await withTransaction(pool, async (client) => {
           await client.query(
-            `UPDATE users SET password_hash = $1, updated_at = now() WHERE id = $2`,
+            `UPDATE users
+             SET password_hash = $1,
+                 must_change_password = false,
+                 updated_at = now()
+             WHERE id = $2`,
             [newHash, userId],
           );
 

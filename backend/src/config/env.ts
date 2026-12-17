@@ -4,8 +4,10 @@ import { z } from 'zod';
 
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  APP_ENV: z.enum(['local', 'staging', 'production']).default('local'),
   PORT: z.coerce.number().int().positive().default(4000),
   DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
+  DIRECT_DATABASE_URL: z.string().optional(),
   DATABASE_SSL: z
     .enum(['true', 'false'])
     .optional()
@@ -20,6 +22,28 @@ const envSchema = z.object({
         .map((s) => s.trim())
         .filter(Boolean),
     ),
+  CSP_CONNECT_EXTRA: z
+    .string()
+    .optional()
+    .transform((v) =>
+      v
+        ? v
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean)
+        : [],
+    ),
+  CSP_FRAME_EXTRA: z
+    .string()
+    .optional()
+    .transform((v) =>
+      v
+        ? v
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean)
+        : [],
+    ),
   JWT_ACCESS_SECRET: z
     .string()
     .min(32, 'JWT_ACCESS_SECRET must be at least 32 characters long'),
@@ -30,6 +54,11 @@ const envSchema = z.object({
     .default('false')
     .transform((v) => v === 'true'),
   COOKIE_DOMAIN: z.string().optional(),
+  DEMO_MODE: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
+  RATE_LIMIT_STORE: z.enum(['memory', 'postgres']).default('memory'),
   LOGIN_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(900000),
   LOGIN_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(10),
   LOGIN_LOCKOUT_THRESHOLD: z.coerce.number().int().min(3).max(20).default(5),
@@ -40,6 +69,16 @@ const envSchema = z.object({
   PUBLIC_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(60),
   STORAGE_PROVIDER: z.enum(['local', 's3']).default('local'),
   UPLOAD_DIR: z.string().default(path.resolve(process.cwd(), '.uploads')),
+  S3_BUCKET: z.string().optional(),
+  S3_REGION: z.string().default('auto'),
+  S3_ENDPOINT: z.string().optional(),
+  S3_ACCESS_KEY_ID: z.string().optional(),
+  S3_SECRET_ACCESS_KEY: z.string().optional(),
+  S3_FORCE_PATH_STYLE: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
+  MALWARE_SCANNER: z.enum(['noop', 'blocked', 'allow_unscanned']).default('noop'),
   FILE_SIGNING_SECRET: z
     .string()
     .min(16)
@@ -63,6 +102,9 @@ const envSchema = z.object({
   GRIEVANCE_OFFICER_NAME: z.string().default('[Placeholder: Appointed Grievance / DPDP Officer]'),
   GRIEVANCE_OFFICER_EMAIL: z.string().default('privacy-officer@clinic.example'),
   EMAIL_PROVIDER: z.enum(['console', 'file', 'resend']).default('console'),
+  RESEND_API_KEY: z.string().optional(),
+  EMAIL_FROM: z.string().optional(),
+  RESEND_API_URL: z.string().url().default('https://api.resend.com'),
   ENABLE_REMINDER_WORKER: z
     .enum(['true', 'false'])
     .default('false')
@@ -79,6 +121,75 @@ const envSchema = z.object({
 });
 
 export type AppEnv = z.infer<typeof envSchema>;
+
+const INSECURE_SECRET_MARKERS = ['replace-with', 'change-me', 'change-in-production', 'dev-', 'test-'];
+
+function looksInsecureSecret(value: string): boolean {
+  const lower = value.trim().toLowerCase();
+  return lower.length < 32 || INSECURE_SECRET_MARKERS.some((marker) => lower.includes(marker));
+}
+
+/**
+ * Enforces fail-closed production startup guards so missing/default secrets,
+ * demo flags, or ephemeral local storage cannot accidentally run in production.
+ */
+export function validateProductionEnv(env: AppEnv): void {
+  if (env.NODE_ENV !== 'production') {
+    return;
+  }
+
+  const failures: string[] = [];
+
+  if (env.DEMO_MODE) {
+    failures.push('DEMO_MODE must be false in production');
+  }
+  if (env.ALLOW_DEV_INVITE_TOKEN_RESPONSE) {
+    failures.push('ALLOW_DEV_INVITE_TOKEN_RESPONSE must be false in production');
+  }
+  if (looksInsecureSecret(env.JWT_ACCESS_SECRET)) {
+    failures.push('JWT_ACCESS_SECRET must be a unique >= 32 character non-default secret in production');
+  }
+  if (looksInsecureSecret(env.MFA_ENCRYPTION_KEY)) {
+    failures.push('MFA_ENCRYPTION_KEY must be a unique >= 32 character non-default key in production');
+  }
+  if (looksInsecureSecret(env.FILE_SIGNING_SECRET)) {
+    failures.push('FILE_SIGNING_SECRET must be a unique >= 32 character non-default secret in production');
+  }
+  if (!env.COOKIE_SECURE) {
+    failures.push('COOKIE_SECURE must be true in production');
+  }
+  if (env.STORAGE_PROVIDER !== 's3') {
+    failures.push('STORAGE_PROVIDER must be "s3" in production (local disk is ephemeral)');
+  } else if (!env.S3_BUCKET || !env.S3_ACCESS_KEY_ID || !env.S3_SECRET_ACCESS_KEY) {
+    failures.push('S3_BUCKET, S3_ACCESS_KEY_ID, and S3_SECRET_ACCESS_KEY are required when STORAGE_PROVIDER=s3');
+  }
+  if (env.EMAIL_PROVIDER !== 'resend') {
+    failures.push('EMAIL_PROVIDER must be "resend" in production');
+  } else if (!env.RESEND_API_KEY || !env.EMAIL_FROM) {
+    failures.push('RESEND_API_KEY and EMAIL_FROM are required when EMAIL_PROVIDER=resend');
+  }
+  if (env.VIDEO_PROVIDER === 'daily' && !env.DAILY_API_KEY) {
+    failures.push('DAILY_API_KEY is required when VIDEO_PROVIDER=daily');
+  }
+  if (env.APP_ENV === 'production') {
+    if (env.VIDEO_PROVIDER !== 'daily') {
+      failures.push('VIDEO_PROVIDER must be "daily" when APP_ENV=production');
+    }
+    const invalidCors = env.CORS_ORIGINS.filter(
+      (origin) =>
+        origin.startsWith('http://') ||
+        origin.includes('localhost') ||
+        origin.includes('127.0.0.1'),
+    );
+    if (env.CORS_ORIGINS.length === 0 || invalidCors.length > 0) {
+      failures.push('CORS_ORIGINS must specify HTTPS production domain(s) without localhost');
+    }
+  }
+
+  if (failures.length > 0) {
+    throw new Error(`Production startup check failed: ${failures.join('; ')}`);
+  }
+}
 
 export function loadEnv(raw: NodeJS.ProcessEnv = process.env): AppEnv {
   const parsed = envSchema.safeParse(raw);

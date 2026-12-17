@@ -52,28 +52,42 @@ export default async function globalSetup() {
   const { createApp } = await distImport('src/app.js');
   const { seedDatabase } = await distImport('seeds/seed.js');
 
-  const pgPort = await getFreePort();
-  const pgDir = fs.mkdtempSync(path.join(os.tmpdir(), 'helicare-pw-pg-'));
+  const { Client } = backendReq('pg') as typeof import('pg');
+  const useExternalPg = Boolean(process.env.CI_POSTGRES_HOST);
+  const pgPort = useExternalPg ? Number(process.env.CI_POSTGRES_PORT || '5432') : await getFreePort();
+  const pgHost = process.env.CI_POSTGRES_HOST || '127.0.0.1';
+  const pgDir = useExternalPg ? '' : fs.mkdtempSync(path.join(os.tmpdir(), 'helicare-pw-pg-'));
   const uploadDir = fs.mkdtempSync(path.join(os.tmpdir(), 'helicare-pw-uploads-'));
   const e2eArtifactsDir = path.join(repoRoot, '.uploads-e2e');
   fs.mkdirSync(e2eArtifactsDir, { recursive: true });
   const emailCapturePath = path.join(e2eArtifactsDir, 'captured-emails.jsonl');
   fs.writeFileSync(emailCapturePath, '', 'utf8');
 
-  const pg = new EmbeddedPostgres({
-    databaseDir: pgDir,
-    user: 'postgres',
-    password: 'postgres',
-    port: pgPort,
-    persistent: true,
-    onLog: () => {},
-  });
+  let pg: InstanceType<typeof EmbeddedPostgres> | null = null;
+  if (useExternalPg) {
+    const adminClient = new Client({
+      connectionString: `postgres://postgres:postgres@${pgHost}:${pgPort}/postgres`,
+    });
+    await adminClient.connect();
+    await adminClient.query('DROP DATABASE IF EXISTS "helicare_e2e" WITH (FORCE)');
+    await adminClient.query('CREATE DATABASE "helicare_e2e"');
+    await adminClient.end();
+  } else {
+    pg = new EmbeddedPostgres({
+      databaseDir: pgDir,
+      user: 'postgres',
+      password: 'postgres',
+      port: pgPort,
+      persistent: true,
+      onLog: () => {},
+    });
 
-  await pg.initialise();
-  await pg.start();
-  await pg.createDatabase('helicare_e2e');
+    await pg.initialise();
+    await pg.start();
+    await pg.createDatabase('helicare_e2e');
+  }
 
-  const databaseUrl = `postgres://postgres:postgres@127.0.0.1:${pgPort}/helicare_e2e`;
+  const databaseUrl = `postgres://postgres:postgres@${pgHost}:${pgPort}/helicare_e2e`;
   await migrate({
     databaseUrl,
     dir: path.join(backendDir, 'migrations'),

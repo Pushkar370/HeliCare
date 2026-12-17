@@ -36,13 +36,24 @@ export function createAuthMiddleware(db: Queryable, jwtSecret: string) {
         throw new UnauthorizedError('Invalid or expired access token', 'INVALID_ACCESS_TOKEN');
       }
 
-      const result = await db.query<{ id: string; role: UserRole; is_active: boolean }>(
-        'SELECT id, role, is_active FROM users WHERE id = $1',
+      const result = await db.query<{
+        id: string;
+        role: UserRole;
+        is_active: boolean;
+        must_change_password: boolean;
+      }>(
+        'SELECT id, role, is_active, must_change_password FROM users WHERE id = $1',
         [payload.sub],
       );
       const user = result.rows[0];
       if (!user || !user.is_active) {
         throw new UnauthorizedError('Account is inactive or no longer exists');
+      }
+      if (user.must_change_password && !req.originalUrl.startsWith('/api/auth/')) {
+        throw new ForbiddenError(
+          'Password change is required on first login before accessing this endpoint',
+          'PASSWORD_CHANGE_REQUIRED',
+        );
       }
 
       req.user = { id: user.id, role: user.role };

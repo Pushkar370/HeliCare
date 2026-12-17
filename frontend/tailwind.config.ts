@@ -30,6 +30,11 @@ const config: Config = {
           tint: 'var(--action-tint)',
           on: 'var(--action-on)',
         },
+        warm: {
+          DEFAULT: 'var(--accent-warm)',
+          hover: 'var(--accent-warm-hover)',
+          tint: 'var(--accent-warm-tint)',
+        },
         status: {
           success: 'var(--status-success)',
           'success-bg': 'var(--status-success-bg)',

@@ -41,13 +41,85 @@ export class DevEmailProvider implements EmailProvider {
   }
 }
 
+export interface ResendConfig {
+  apiKey: string;
+  from: string;
+  apiUrl?: string;
+  fetchFn?: typeof fetch;
+  logger?: Logger;
+}
+
 /**
- * Production email adapter placeholder (e.g. Resend / AWS SES / Postmark).
+ * Production transactional email adapter powered by Resend REST API.
+ * Logs only recipient domain, subject, and provider message ID — never email body, tokens, or PHI.
  */
-export class ExternalEmailAdapterStub implements EmailProvider {
-  async send(_message: EmailMessage): Promise<void> {
-    throw new Error('External email provider is not configured in v1 dev/test mode');
+export class ResendEmailProvider implements EmailProvider {
+  private readonly apiKey: string;
+  private readonly from: string;
+  private readonly apiUrl: string;
+  private readonly fetchFn: typeof fetch;
+  private readonly logger?: Logger;
+
+  constructor(config: ResendConfig) {
+    if (!config.apiKey || !config.from) {
+      throw new Error('RESEND_API_KEY and EMAIL_FROM are required for ResendEmailProvider');
+    }
+    this.apiKey = config.apiKey;
+    this.from = config.from;
+    this.apiUrl = (config.apiUrl ?? 'https://api.resend.com').replace(/\/+$/, '');
+    this.fetchFn = config.fetchFn ?? fetch;
+    this.logger = config.logger;
   }
+
+  async send(message: EmailMessage): Promise<void> {
+    const res = await this.fetchFn(`${this.apiUrl}/emails`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${this.apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: this.from,
+        to: [message.to],
+        subject: message.subject,
+        text: message.text,
+      }),
+    });
+
+    if (!res.ok) {
+      throw new Error(`Resend email delivery failed with status ${res.status}`);
+    }
+
+    const body = (await res.json().catch(() => ({}))) as { id?: string };
+    const domain = message.to.split('@')[1] ?? 'unknown';
+    this.logger?.info(
+      { recipientDomain: domain, subject: message.subject, messageId: body.id ?? null },
+      'Resend transactional email dispatched',
+    );
+  }
+}
+
+export function buildEmailProviderFromEnv(
+  env: {
+    EMAIL_PROVIDER: 'console' | 'file' | 'resend';
+    RESEND_API_KEY?: string;
+    EMAIL_FROM?: string;
+    RESEND_API_URL?: string;
+  },
+  logger?: Logger,
+): EmailProvider {
+  if (env.EMAIL_PROVIDER === 'resend') {
+    return new ResendEmailProvider({
+      apiKey: env.RESEND_API_KEY ?? '',
+      from: env.EMAIL_FROM ?? '',
+      apiUrl: env.RESEND_API_URL,
+      logger,
+    });
+  }
+  return new DevEmailProvider({
+    logger,
+    logFilePath: env.EMAIL_PROVIDER === 'file' ? '.uploads/dev-emails.log' : undefined,
+  });
 }
 
 // Generic non-PHI email builders — NEVER include medication names, diagnoses, or clinical notes.

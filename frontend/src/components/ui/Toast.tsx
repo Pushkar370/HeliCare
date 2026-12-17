@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useState } from 'react';
 import { AlertCircle, AlertTriangle, CheckCircle2, Info, Loader2, X } from 'lucide-react';
 import { cn } from '../../lib/cn';
+import { prefersReducedMotion } from '../../lib/motion';
 
 export type ToastTone = 'info' | 'success' | 'warning' | 'error' | 'loading';
 
@@ -9,10 +10,11 @@ export interface ToastPayload {
   title: string;
   description?: string;
   tone: ToastTone;
+  leaving?: boolean;
 }
 
 interface ToastContextValue {
-  pushToast: (toast: Omit<ToastPayload, 'id'>) => string;
+  pushToast: (toast: Omit<ToastPayload, 'id' | 'leaving'>) => string;
   dismissToast: (id: string) => void;
 }
 
@@ -22,11 +24,18 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<ToastPayload[]>([]);
 
   const dismissToast = useCallback((id: string) => {
-    setToasts((prev) => prev.filter((t) => t.id !== id));
+    if (prefersReducedMotion()) {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+      return;
+    }
+    setToasts((prev) => prev.map((t) => (t.id === id ? { ...t, leaving: true } : t)));
+    window.setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 160);
   }, []);
 
   const pushToast = useCallback(
-    (toast: Omit<ToastPayload, 'id'>) => {
+    (toast: Omit<ToastPayload, 'id' | 'leaving'>) => {
       const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
       setToasts((prev) => [...prev.slice(-3), { ...toast, id }]);
       if (toast.tone !== 'loading') {
@@ -84,6 +93,7 @@ export function ToastCard({ toast, onDismiss }: { toast: ToastPayload; onDismiss
   return (
     <div
       role={toast.tone === 'error' ? 'alert' : 'status'}
+      data-state={toast.leaving ? 'closed' : 'open'}
       className={cn(
         'hc-toast-item pointer-events-auto flex items-start gap-3 rounded-card border px-4 py-3 shadow-elevated',
         TONE_STYLE[toast.tone],

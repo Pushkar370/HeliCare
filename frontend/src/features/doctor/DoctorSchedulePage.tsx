@@ -181,7 +181,7 @@ export function DoctorSchedulePage() {
       ) : (
         <div className="grid gap-5 xl:grid-cols-12 items-start">
           {/* Left Split Pane: Queue List */}
-          <div className="xl:col-span-5 space-y-3">
+          <div className="xl:col-span-5 space-y-3 hc-stagger hc-content-reveal">
             {appointments.map((apt) => {
               const selected = apt.id === activeApt?.id;
               return (

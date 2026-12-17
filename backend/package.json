@@ -6,17 +6,20 @@
   "scripts": {
     "dev": "tsx watch src/server.ts",
     "build": "tsc -p tsconfig.json",
-    "start": "node dist/server.js",
+    "start": "node dist/src/server.js",
+    "worker": "node dist/src/worker.js",
     "typecheck": "tsc --noEmit",
     "migrate:up": "node-pg-migrate up -m migrations",
     "migrate:down": "node-pg-migrate down -m migrations",
     "seed": "tsx seeds/seed.ts",
+    "bootstrap:admin": "tsx scripts/bootstrap-admin.ts",
     "db:local": "tsx scripts/dev-db.ts",
     "pgboss:init": "tsx scripts/setup-pgboss.ts",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1192.0",
     "argon2": "^0.41.1",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",

@@ -17,7 +17,7 @@ export default defineConfig({
   globalTeardown: './e2e/globalTeardown.ts',
   use: {
     baseURL: 'http://localhost:5173',
-    channel: 'msedge',
+    channel: process.env.CI ? undefined : 'msedge',
     headless: true,
     viewport: { width: 1440, height: 900 },
     trace: 'retain-on-failure',

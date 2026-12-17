@@ -73,15 +73,15 @@ const SAMPLE_SLOTS = [
 ];
 
 const SWATCHES = [
-  { name: 'Canvas Mineral', token: '--bg-canvas', hex: '#F7F8F6' },
-  { name: 'Surface Paper', token: '--bg-surface', hex: '#FFFFFF' },
-  { name: 'Subtle Sage Mist', token: '--bg-subtle', hex: '#EEF1ED' },
-  { name: 'Spruce Ink', token: '--ink-primary', hex: '#111C18' },
-  { name: 'Clinical Pine', token: '--brand-primary', hex: '#0F5C4D' },
-  { name: 'Trust Cobalt', token: '--action-primary', hex: '#1B5E9E' },
-  { name: 'Obsidian Hero', token: '--hero-bg', hex: '#0C141D' },
-  { name: 'Success Ink', token: '--status-success', hex: '#116240' },
-  { name: 'Warning Ink', token: '--status-warning', hex: '#92400E' },
+  { name: 'Warm Limestone', token: '--bg-canvas', hex: '#FAF8F4' },
+  { name: 'Elevated Surface', token: '--bg-surface', hex: '#FFFFFF' },
+  { name: 'Warm Oatmeal', token: '--bg-subtle', hex: '#F2EFE8' },
+  { name: 'Charcoal Spruce', token: '--ink-primary', hex: '#1C2622' },
+  { name: 'Olive Slate', token: '--ink-secondary', hex: '#4C5B54' },
+  { name: 'Deep Clinical Pine', token: '--brand-primary', hex: '#0F5C4D' },
+  { name: 'Terracotta Clay', token: '--accent-warm', hex: '#A64428' },
+  { name: 'Success Ink', token: '--status-success', hex: '#176042' },
+  { name: 'Warning Ink', token: '--status-warning', hex: '#8A4F00' },
   { name: 'Danger Ink', token: '--status-danger', hex: '#B42318' },
 ];
 
@@ -121,7 +121,9 @@ export function DesignSystemPage() {
       <main id="main-content" className="mx-auto max-w-6xl px-4 sm:px-6 py-10 space-y-12">
         {/* Intro */}
         <section className="space-y-3 border-b border-border-hairline pb-8">
-          <Badge tone="cobalt">Swiss Clinical Editorial • Light Mode v1</Badge>
+          <p className="text-caption font-semibold uppercase tracking-wide text-warm">
+            Warm Clinical Healthcare • Light Mode v1
+          </p>
           <h1 className="text-display-section font-bold tracking-tight text-ink-primary">
             Heli Care Component Library &amp; Token Audit
           </h1>

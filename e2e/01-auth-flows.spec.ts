@@ -48,10 +48,11 @@ test('patient registration, email verification, login, and forgot/reset password
   await page.getByRole('button', { name: 'Confirm email address' }).click();
   await expect(page.getByText('Email address confirmed')).toBeVisible();
 
-  // Navigate back to Patient Portal where header Sign out lives, then sign out
+  // Navigate back to Patient Portal where header Account menu holds Sign out, then sign out
   await page.getByRole('button', { name: 'Find a doctor' }).click();
   await page.waitForURL('**/patient/doctors');
-  await page.getByRole('button', { name: 'Sign out' }).first().click();
+  await page.getByRole('button', { name: 'Account menu' }).click();
+  await page.getByRole('menuitem', { name: 'Sign out' }).click();
   await page.waitForURL('**/login');
 
   await page.goto('/forgot-password');

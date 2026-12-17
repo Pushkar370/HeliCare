@@ -1,0 +1,28 @@
+title = "Heli Care Gitleaks Configuration"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Synthetic test fixtures, non-production placeholder strings, and lockfiles"
+paths = [
+  '''^backend/tests/''',
+  '''^backend/\.env\.example$''',
+  '''^backend/scripts/''',
+  '''^e2e/''',
+  '''^scripts/secret-scan\.mjs$''',
+  '''^package-lock\.json$''',
+  '''^backend/package-lock\.json$''',
+  '''^frontend/package-lock\.json$''',
+]
+regexes = [
+  '''replace-with-''',
+  '''dev-file-signing-secret-change-me''',
+  '''dev-mfa-encryption-key-change-in-production-32b''',
+  '''re_live_example_key_123456''',
+  '''re_live_123456''',
+  '''re_test_mock_key''',
+  '''re_should_be_ignored_in_demo''',
+  '''eyJhbGciOiJIUzI1NiJ9\.eyJzdWIiOiJjYW5hcnkifQ''',
+  '''helicare_app_local_change_me''',
+]

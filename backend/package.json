@@ -45,7 +45,7 @@
     "@types/multer": "^2.0.0",
     "@types/node": "^22.13.10",
     "@types/pg": "^8.11.11",
-    "@types/supertest": "^6.0.2",
+    "@types/supertest": "^7.2.1",
     "@vitest/coverage-v8": "^5.1.2",
     "autocannon": "^9.0.0",
     "embedded-postgres": "17.12.0-beta.19",

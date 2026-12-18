@@ -39,15 +39,15 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://REPLACE_WITH_API_ORIGIN/api/:path*"
+      "destination": "https://helicare-api-demo.onrender.com/api/:path*"
     },
     {
       "source": "/health",
-      "destination": "https://REPLACE_WITH_API_ORIGIN/health"
+      "destination": "https://helicare-api-demo.onrender.com/health"
     },
     {
       "source": "/ready",
-      "destination": "https://REPLACE_WITH_API_ORIGIN/ready"
+      "destination": "https://helicare-api-demo.onrender.com/ready"
     },
     {
       "source": "/(.*)",

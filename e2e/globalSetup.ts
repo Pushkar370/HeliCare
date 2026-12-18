@@ -150,7 +150,14 @@ export default async function globalSetup() {
   const apiServer = http.createServer(app);
   await new Promise<void>((resolve) => apiServer.listen(4000, '127.0.0.1', () => resolve()));
 
-  const viteBin = path.join(frontendDir, 'node_modules', 'vite', 'bin', 'vite.js');
+  const viteBinCandidates = [
+    path.join(frontendDir, 'node_modules', 'vite', 'bin', 'vite.js'),
+    path.join(repoRoot, 'node_modules', 'vite', 'bin', 'vite.js'),
+  ];
+  const viteBin = viteBinCandidates.find((p) => fs.existsSync(p));
+  if (!viteBin) {
+    throw new Error(`Could not locate vite CLI in ${viteBinCandidates.join(', ')}`);
+  }
   const viteProc = spawn(
     process.execPath,
     [viteBin, 'preview', '--port', '5173', '--strictPort'],

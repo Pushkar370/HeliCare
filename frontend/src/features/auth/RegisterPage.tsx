@@ -31,7 +31,7 @@ const registerSchema = z
 type RegisterFormValues = z.infer<typeof registerSchema>;
 
 export function RegisterPage() {
-  const { register: registerPatient } = useAuth();
+  const { register: registerPatient, isDemoMode } = useAuth();
   const { pushToast } = useToast();
   const navigate = useNavigate();
   const [serverError, setServerError] = useState<string | null>(null);
@@ -94,6 +94,26 @@ export function RegisterPage() {
       }
     >
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
+        {isDemoMode && (
+          <div
+            role="status"
+            className="rounded-control border border-border-hairline bg-[#FDF3DF] px-4 py-3 text-body-sm text-ink-primary space-y-1.5"
+          >
+            <p className="font-semibold">Public registration is disabled in this synthetic demo.</p>
+            <p className="text-caption text-ink-secondary">
+              Use one-click access from{' '}
+              <Link to="/#try-demo" className="font-semibold text-action hover:underline">
+                Try the demo
+              </Link>{' '}
+              or{' '}
+              <Link to="/login" className="font-semibold text-action hover:underline">
+                sign in with a seeded account
+              </Link>
+              .
+            </p>
+          </div>
+        )}
+
         {serverError && (
           <div
             role="alert"

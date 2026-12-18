@@ -9,10 +9,10 @@ const demoLoginSchema = z.object({
 
 export function createDemoRoutes(
   controller: ReturnType<typeof createDemoController>,
-  deps: { rateLimiter: RequestHandler },
+  deps: { loginRateLimiter: RequestHandler; statusRateLimiter: RequestHandler },
 ): Router {
   const router = Router();
-  router.get('/status', deps.rateLimiter, controller.status);
-  router.post('/login', deps.rateLimiter, validate({ body: demoLoginSchema }), controller.login);
+  router.get('/status', deps.statusRateLimiter, controller.status);
+  router.post('/login', deps.loginRateLimiter, validate({ body: demoLoginSchema }), controller.login);
   return router;
 }

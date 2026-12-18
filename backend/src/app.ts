@@ -12,6 +12,7 @@ import { ForbiddenError, NotFoundError } from './lib/errors.js';
 import { createAuthMiddleware } from './middleware/auth.js';
 import { createCsrfProtection } from './middleware/csrf.js';
 import {
+  createDemoLoginRateLimiter,
   createGlobalActionRateLimiter,
   createLoginRateLimiter,
   createPublicReadRateLimiter,
@@ -248,6 +249,11 @@ export function createApp(pool: Pool, env: AppEnv, deps: AppDependencies = {}) {
     isDemoEnv ? Math.min(env.LOGIN_RATE_LIMIT_MAX, 5) : env.LOGIN_RATE_LIMIT_MAX,
     rateLimitStoreCfg,
   );
+  const demoLoginRateLimiter = createDemoLoginRateLimiter(
+    env.LOGIN_RATE_LIMIT_WINDOW_MS,
+    30,
+    rateLimitStoreCfg,
+  );
   const publicRateLimiter = createPublicReadRateLimiter(
     env.PUBLIC_RATE_LIMIT_WINDOW_MS,
     isDemoEnv ? Math.min(env.PUBLIC_RATE_LIMIT_MAX, 30) : env.PUBLIC_RATE_LIMIT_MAX,
@@ -328,7 +334,13 @@ export function createApp(pool: Pool, env: AppEnv, deps: AppDependencies = {}) {
   app.use('/api/ready', readyRouter);
 
   if (env.APP_ENV === 'demo') {
-    app.use('/api/demo', createDemoRoutes(demoController, { rateLimiter: loginRateLimiter }));
+    app.use(
+      '/api/demo',
+      createDemoRoutes(demoController, {
+        loginRateLimiter: demoLoginRateLimiter,
+        statusRateLimiter: publicRateLimiter,
+      }),
+    );
   }
 
   app.use(

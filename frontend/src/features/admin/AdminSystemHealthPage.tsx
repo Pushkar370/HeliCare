@@ -158,9 +158,13 @@ export function AdminSystemHealthPage() {
                             : 'neutral'
                       }
                     >
-                      {sys.jobs.lastRetentionStatus}
+                      {sys.jobs.lastRetentionStatus === 'idle'
+                        ? sys.jobs.workerEnabled
+                          ? 'Idle'
+                          : 'Worker off'
+                        : sys.jobs.lastRetentionStatus}
                     </Badge>
-                    {sys.jobs.lastRetentionRunAt ? formatIstShortDateTime(sys.jobs.lastRetentionRunAt) : 'Idle'}
+                    {sys.jobs.lastRetentionRunAt ? formatIstShortDateTime(sys.jobs.lastRetentionRunAt) : null}
                   </span>
                 </div>
                 <div className="flex items-center justify-between border-b border-border-hairline pb-2">
@@ -168,7 +172,9 @@ export function AdminSystemHealthPage() {
                   <span className="font-mono text-caption text-ink-primary">
                     {sys.jobs.lastTokenCleanupRunAt
                       ? formatIstShortDateTime(sys.jobs.lastTokenCleanupRunAt)
-                      : 'Not run yet'}
+                      : sys.jobs.workerEnabled
+                        ? 'Not run yet'
+                        : 'Worker off'}
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
@@ -177,7 +183,9 @@ export function AdminSystemHealthPage() {
                     {sys.jobs.lastDemoResetAt
                       ? formatIstShortDateTime(sys.jobs.lastDemoResetAt)
                       : sys.version.environment === 'demo'
-                        ? 'Scheduled daily'
+                        ? sys.jobs.workerEnabled
+                          ? 'Scheduled daily'
+                          : 'Manual reset (worker off)'
                         : 'N/A (non-demo)'}
                   </span>
                 </div>

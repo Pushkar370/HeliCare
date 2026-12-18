@@ -18,7 +18,8 @@ const loginSchema = z.object({
 type LoginFormValues = z.infer<typeof loginSchema>;
 
 export function LoginPage() {
-  const { login, completeMfaLogin, sessionExpired, clearSessionExpired } = useAuth();
+  const { login, completeMfaLogin, isDemoMode, sessionExpired, clearSessionExpired } = useAuth();
+  const showDemoHints = isDemoMode || Boolean((import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV);
   const { pushToast } = useToast();
   const navigate = useNavigate();
   const location = useLocation();
@@ -220,31 +221,33 @@ export function LoginPage() {
           Sign in
         </Button>
 
-        <div className="border-t border-border-hairline pt-4">
-          <p className="text-caption font-medium text-ink-secondary mb-2">
-            Demo synthetic accounts (password: <code className="font-mono">DemoPass!2026</code>)
-          </p>
-          <div className="grid grid-cols-3 gap-2">
-            {[
-              { label: 'Patient', email: 'aarav.patel@patient.example' },
-              { label: 'Doctor', email: 'dr.ananya@clinic.example' },
-              { label: 'Admin', email: 'ops.admin@clinic.example' },
-            ].map((demo) => (
-              <Button
-                key={demo.label}
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() => {
-                  setValue('email', demo.email);
-                  setValue('password', 'DemoPass!2026');
-                }}
-              >
-                {demo.label}
-              </Button>
-            ))}
+        {showDemoHints && (
+          <div className="border-t border-border-hairline pt-4">
+            <p className="text-caption font-medium text-ink-secondary mb-2">
+              Demo synthetic accounts (password: <code className="font-mono">DemoPass!2026</code>)
+            </p>
+            <div className="grid grid-cols-3 gap-2">
+              {[
+                { label: 'Patient', email: 'aarav.patel@patient.example' },
+                { label: 'Doctor', email: 'dr.ananya@clinic.example' },
+                { label: 'Admin', email: 'ops.admin@clinic.example' },
+              ].map((demo) => (
+                <Button
+                  key={demo.label}
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    setValue('email', demo.email);
+                    setValue('password', 'DemoPass!2026');
+                  }}
+                >
+                  {demo.label}
+                </Button>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
       </form>
     </AuthShell>
   );

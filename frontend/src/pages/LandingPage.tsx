@@ -91,7 +91,7 @@ const ARCHITECTURE_NOTES = [
     title: 'Versioned prescriptions',
     summary:
       'Doctors work in drafts first. Once issued to a patient, a prescription becomes read-only and corrections create a linked new version.',
-    tech: 'Immutable issued status with parent_prescription_id revision chaining',
+    tech: 'Immutable issued status with supersedes_id revision chaining',
   },
   {
     title: 'Session safety and server consent gates',
@@ -165,6 +165,20 @@ export function LandingPage() {
       lenis.off('scroll', ScrollTrigger.update);
       lenis.destroy();
     };
+  }, []);
+
+  // Honor hash links such as /#try-demo navigated from auth pages
+  useEffect(() => {
+    const hash = window.location.hash;
+    if (!hash || hash.length < 2) return;
+    const timer = window.setTimeout(() => {
+      if (lenisRef.current) {
+        lenisRef.current.scrollTo(hash, { offset: -24, immediate: true });
+      } else {
+        document.getElementById(hash.slice(1))?.scrollIntoView();
+      }
+    }, 80);
+    return () => window.clearTimeout(timer);
   }, []);
 
   // Restrained GSAP hero reveal, section entrances, and 3-step scrubbed progress line
@@ -254,7 +268,7 @@ export function LandingPage() {
           role="status"
           className="border-b border-border-hairline bg-[#FDF3DF] px-4 py-2 text-center text-caption font-semibold text-[#1C2622]"
         >
-          Demo - synthetic data - resets daily
+          Demo — synthetic data only · do not enter real patient info
         </div>
       )}
 
@@ -383,11 +397,19 @@ export function LandingPage() {
               </p>
 
               <div className="hero-stagger flex flex-wrap items-center gap-3 pt-1">
-                <Link to="/register">
-                  <Button size="lg" rightIcon={<ArrowRight className="h-4 w-4" />}>
-                    Book a consultation
-                  </Button>
-                </Link>
+                {isDemoMode ? (
+                  <a href="#try-demo" onClick={(e) => scrollToSection(e, '#try-demo')}>
+                    <Button size="lg" rightIcon={<ArrowRight className="h-4 w-4" />}>
+                      Try the live demo
+                    </Button>
+                  </a>
+                ) : (
+                  <Link to="/register">
+                    <Button size="lg" rightIcon={<ArrowRight className="h-4 w-4" />}>
+                      Book a consultation
+                    </Button>
+                  </Link>
+                )}
                 <a href="#workspaces" onClick={(e) => scrollToSection(e, '#workspaces')}>
                   <Button size="lg" variant="secondary">
                     Explore for clinics

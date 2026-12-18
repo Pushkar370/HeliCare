@@ -151,6 +151,21 @@ export function createLoginRateLimiter(
   };
 }
 
+export function createDemoLoginRateLimiter(
+  windowMs: number,
+  max: number,
+  storeConfig?: RateLimitStoreConfig,
+): RequestHandler {
+  return rateLimit({
+    windowMs,
+    max,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    store: makeStore(storeConfig, 'demo-login'),
+    message: buildRateLimitMessage('Too many demo login switches. Please try again in a few minutes.'),
+  });
+}
+
 export function createPublicReadRateLimiter(
   windowMs: number,
   max: number,

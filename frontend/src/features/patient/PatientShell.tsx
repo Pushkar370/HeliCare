@@ -204,7 +204,7 @@ export function PatientShell() {
                 role="status"
                 className="rounded-control border border-border-hairline bg-[#FDF3DF] px-4 py-2 text-center text-caption font-semibold text-[#1C2622]"
               >
-                Demo - synthetic data - resets daily
+                Demo — synthetic data only · do not enter real patient info
               </div>
             )}
             {verificationBanner}

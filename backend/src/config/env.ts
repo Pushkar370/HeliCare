@@ -6,8 +6,9 @@ const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   APP_ENV: z.enum(['local', 'demo', 'staging', 'production']).default('local'),
   PORT: z.coerce.number().int().positive().default(4000),
-  APP_BUILD_VERSION: z.string().default('0.9.0'),
-  APP_GIT_SHA: z.string().default('local'),
+  APP_BUILD_VERSION: z.string().default('1.0.0'),
+  APP_GIT_SHA: z.string().optional(),
+  RENDER_GIT_COMMIT: z.string().optional(),
   DEMO_RESET_CRON: z.string().default('30 20 * * *'),
   DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
   DIRECT_DATABASE_URL: z.string().optional(),
@@ -131,7 +132,7 @@ const envSchema = z.object({
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
 });
 
-export type AppEnv = z.infer<typeof envSchema>;
+export type AppEnv = Omit<z.infer<typeof envSchema>, 'APP_GIT_SHA'> & { APP_GIT_SHA: string };
 
 const INSECURE_SECRET_MARKERS = ['replace-with', 'change-me', 'change-in-production', 'dev-', 'test-'];
 
@@ -231,5 +232,12 @@ export function loadEnv(raw: NodeJS.ProcessEnv = process.env): AppEnv {
       .join('; ');
     throw new Error(`Invalid environment configuration: ${issues}`);
   }
-  return parsed.data;
+  const data = parsed.data;
+  const resolvedSha =
+    data.APP_GIT_SHA && data.APP_GIT_SHA.trim().length > 0
+      ? data.APP_GIT_SHA.trim()
+      : data.RENDER_GIT_COMMIT && data.RENDER_GIT_COMMIT.trim().length > 0
+        ? data.RENDER_GIT_COMMIT.trim().slice(0, 7)
+        : 'local';
+  return { ...data, APP_GIT_SHA: resolvedSha };
 }

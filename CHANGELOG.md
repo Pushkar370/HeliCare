@@ -1,7 +1,23 @@
 # Changelog
 
 All notable changes to Heli Care are documented in this file.
-Versioning follows [Semantic Versioning](https://semver.org/): `vMAJOR.MINOR.PATCH` (`git tag -a v0.9.0 -m "Release v0.9.0"`).
+Versioning follows [Semantic Versioning](https://semver.org/): `vMAJOR.MINOR.PATCH` (`git tag -a v1.0.0 -m "Release v1.0.0"`).
+
+## [1.0.0] - 2026-12-18 (Phase 10: Launch Readiness, Live Demo Deployment & Portfolio Polish)
+### Added
+- Live `$0` demo stack deployed on **Vercel** (`https://helicare-demo.vercel.app`), **Render Free** (Singapore), **Neon PostgreSQL 17** (Singapore), and **Daily.co** (real private unrecorded video rooms).
+- SVG brand favicon (`frontend/public/favicon.svg`), `frontend/public/robots.txt`, Open Graph / Twitter metadata, and `theme-color` in `frontend/index.html`.
+- Dedicated `createDemoLoginRateLimiter` (`30` per 15 min) separating one-click demo role switching from strict password auth limits (`5/15m` in demo), plus regression test coverage in `backend/tests/phase9b.test.ts`.
+- Complete portfolio `README.md` with live demo link, synthetic credentials, Mermaid architecture diagram, benchmark summary, and full command reference.
+
+### Fixed
+- `render.yaml`: changed `buildCommand` to `npm ci --include=dev && npm run build` so `@types/*` packages install when `NODE_ENV=production` is set during Render builds.
+- `backend/tsconfig.json`: excluded the three dev-only `embedded-postgres` scripts (`benchmark-queries.ts`, `dev-db.ts`, `restore-drill.ts`) from production compilation.
+- `backend/src/config/env.ts`: bumped default `APP_BUILD_VERSION` to `1.0.0` and automatically fall back `APP_GIT_SHA` to `RENDER_GIT_COMMIT` (7-char SHA) on Render.
+- `LandingPage.tsx`: fixed prescription revision column name (`parent_prescription_id` → `supersedes_id`), routed the hero CTA to `#try-demo` in demo mode, and added mount-time `#hash` scrolling for `/#try-demo`.
+- `RegisterPage.tsx` & `LoginPage.tsx`: added a clear demo-mode notice on `/register` and guarded `DemoPass!2026` autofill hints behind `isDemoMode || DEV`.
+- `AdminSystemHealthPage.tsx`: removed duplicate `[idle] Idle` badge text and reflected `workerEnabled=false` honestly across retention, token cleanup, and nightly demo reset rows.
+- Demo banners updated across `LandingPage`, `PatientShell`, `DoctorShell`, and `AdminShell` to accurately read `Demo — synthetic data only · do not enter real patient info`.
 
 ## [0.9.0] - 2026-12-18 (Phase 9A & 9B: Production Readiness, Demo, Observability & Benchmarks)
 ### Added

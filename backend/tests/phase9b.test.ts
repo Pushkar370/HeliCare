@@ -133,6 +133,14 @@ describe('Phase 9B: Demo Environment, Observability, Sentry Scrubbing, Cost Guar
     expect(adminDemoLogin.status).toBe(200);
     expect(adminDemoLogin.body.user.role).toBe('admin');
 
+    // Demo switching uses its own limiter instead of the strict 5/15m password login limiter
+    for (let i = 0; i < 4; i += 1) {
+      const switchRes = await request(demoApp).post('/api/demo/login').send({ role: 'patient' });
+      expect(switchRes.status).toBe(200);
+    }
+    const statusRes = await request(demoApp).get('/api/demo/status');
+    expect(statusRes.status).toBe(200);
+
     // Upload blocked in demo without configured scanner
     const blockedUpload = await request(demoApp)
       .post('/api/reports/upload')

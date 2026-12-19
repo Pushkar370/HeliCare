@@ -64,7 +64,8 @@ export function PatientVideoCallPage() {
     queryKey: ['video', 'status', id],
     queryFn: () => videoApi.status(id),
     enabled: Boolean(id),
-    refetchInterval: stage === 'waiting_room' || stage === 'in_call' ? 2000 : false,
+    refetchInterval: stage === 'waiting_room' || stage === 'in_call' ? 1500 : false,
+    refetchOnWindowFocus: true,
   });
 
   const consentsQuery = useQuery({
@@ -468,10 +469,14 @@ export function PatientVideoCallPage() {
               </span>
             </div>
             <CardTitle className="pt-2">
-              Waiting for {apt.doctorName ?? 'your doctor'} to start the visit
+              {roomStatus?.doctorPresent
+                ? `${apt.doctorName ?? 'Your doctor'} is in the consultation room`
+                : `Waiting for ${apt.doctorName ?? 'your doctor'} to start the visit`}
             </CardTitle>
             <CardDescription>
-              Keep this page open. You will enter the live video consultation automatically as soon as your clinician joins and starts the session.{' '}
+              {roomStatus?.doctorPresent
+                ? 'Connecting automatically as soon as your doctor admits you and starts the visit. '
+                : 'Keep this page open. You will enter the live video consultation automatically as soon as your clinician joins and starts the session. '}
               {(roomStatus?.doctorLicenseNumber ?? joinInfo.doctorLicenseNumber) && (
                 <span className="font-mono text-ink-primary">
                   Clinician Reg. {roomStatus?.doctorLicenseNumber ?? joinInfo.doctorLicenseNumber}

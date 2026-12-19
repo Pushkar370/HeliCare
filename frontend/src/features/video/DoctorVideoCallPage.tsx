@@ -286,7 +286,7 @@ export function DoctorVideoCallPage() {
           )}
 
           {apt.status !== 'in_progress' && apt.status !== 'completed' && (
-            <Card className="border-brand/30 bg-brand-tint/30">
+            <Card className="border-status-warning/50 bg-status-warning-bg/70">
               <CardContent className="p-4 flex flex-wrap items-center justify-between gap-3">
                 <div className="space-y-0.5">
                   <p className="text-body-sm font-semibold text-ink-primary">
@@ -295,7 +295,9 @@ export function DoctorVideoCallPage() {
                       : `Visit status: ${apt.status.replace('_', ' ')}`}
                   </p>
                   <p className="text-caption text-ink-secondary">
-                    Start the visit to admit the patient from the waiting room and unlock charting.
+                    {patientWaiting
+                      ? 'Click Start visit to admit the patient into this live video call and unlock charting.'
+                      : 'Start the visit to admit the patient when they arrive and unlock charting.'}
                   </p>
                 </div>
                 <Button

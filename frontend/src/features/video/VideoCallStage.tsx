@@ -4,7 +4,9 @@ import {
   ConnectionState,
   DisconnectReason,
   LocalTrack,
+  RemoteParticipant,
   RemoteTrack,
+  RemoteTrackPublication,
   Room,
   RoomEvent,
   Track,
@@ -55,10 +57,42 @@ function extractErrorMessage(evt: unknown, fallback = 'Unable to connect to the 
   return fallback;
 }
 
+const APP_COMMIT = typeof __APP_COMMIT__ === 'string' ? __APP_COMMIT__ : 'dev';
+const MEDIA_ENABLE_TIMEOUT_MS = 10_000;
+
+function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error(`${label} timed out after ${Math.round(ms / 1000)}s (device busy or awaiting browser permission).`));
+    }, ms);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      },
+    );
+  });
+}
+
 function isTransientDeviceLockError(err: unknown): boolean {
   const name =
     err && typeof err === 'object' && 'name' in err ? String((err as { name: unknown }).name) : '';
   return name === 'NotReadableError' || name === 'AbortError' || name === 'TrackStartError';
+}
+
+function pickBestRemoteParticipant(remotes: RemoteParticipant[]): RemoteParticipant | null {
+  if (remotes.length === 0) return null;
+  const withMedia = remotes.find((p) => {
+    for (const pub of p.trackPublications.values()) {
+      if (pub.isSubscribed && pub.track && !pub.isMuted) return true;
+    }
+    return false;
+  });
+  return withMedia ?? remotes[0];
 }
 
 function formatTimer(seconds: number): string {
@@ -84,6 +118,8 @@ export function VideoCallStage({
   const remoteAudioRef = useRef<HTMLAudioElement | null>(null);
   const dailyRef = useRef<DailyCall | null>(null);
   const livekitRef = useRef<Room | null>(null);
+  const syncLiveKitRef = useRef<(() => void) | null>(null);
+  const initializingMediaRef = useRef(false);
   const mediaRef = useRef(media);
   mediaRef.current = media;
 
@@ -125,6 +161,11 @@ export function VideoCallStage({
   const [dailyLocalVideoTrack, setDailyLocalVideoTrack] = useState<MediaStreamTrack | null>(null);
   const [dailyRemoteVideoTrack, setDailyRemoteVideoTrack] = useState<MediaStreamTrack | null>(null);
   const [elapsedSec, setElapsedSec] = useState(0);
+  const [diag, setDiag] = useState({
+    remoteCount: 0,
+    remoteVideoCount: 0,
+    remoteAudioCount: 0,
+  });
 
   // Elapsed consultation timer + presence heartbeat (15s)
   useEffect(() => {
@@ -227,6 +268,8 @@ export function VideoCallStage({
 
     let cancelled = false;
     let ownedRoom: Room | null = null;
+    let reconcileTimer: ReturnType<typeof setInterval> | null = null;
+    initializingMediaRef.current = true;
 
     setConnectionState('connecting');
     setConnectionError(null);
@@ -236,75 +279,114 @@ export function VideoCallStage({
     setLkLocalVideoTrack(null);
     setLkRemoteVideoTrack(null);
     setLkRemoteAudioTrack(null);
+    setDiag({ remoteCount: 0, remoteVideoCount: 0, remoteAudioCount: 0 });
 
     const syncTracksAndParticipants = (room: Room) => {
       if (cancelled) return;
 
       const lp = room.localParticipant;
-      setSdkLocalAudio(lp.isMicrophoneEnabled);
-      setSdkLocalVideo(lp.isCameraEnabled);
       const camPub = lp.getTrackPublication(Track.Source.Camera);
       const camTrack = camPub?.track && !camPub.isMuted ? (camPub.track as LocalTrack) : null;
+
+      // Avoid flickering/overwriting buttons to "off" while initial parallel device enable is still in flight
+      if (!initializingMediaRef.current) {
+        setSdkLocalAudio(lp.isMicrophoneEnabled);
+        setSdkLocalVideo(lp.isCameraEnabled);
+      } else {
+        if (lp.isMicrophoneEnabled) setSdkLocalAudio(true);
+        if (lp.isCameraEnabled) setSdkLocalVideo(true);
+      }
       setLkLocalVideoTrack(camTrack);
       if (camTrack) setSdkHasVideo(true);
 
       const remotes = Array.from(room.remoteParticipants.values());
+      // Defensively subscribe if any remote publication failed autoSubscribe
+      for (const remote of remotes) {
+        for (const pub of remote.trackPublications.values()) {
+          const remotePub = pub as RemoteTrackPublication;
+          if (!remotePub.isSubscribed && typeof remotePub.setSubscribed === 'function') {
+            try {
+              remotePub.setSubscribed(true);
+            } catch {
+              // ignore transient subscribe error; TrackSubscriptionFailed will notify
+            }
+          }
+        }
+      }
+
       setSdkRemotePresent(remotes.length > 0);
-      const firstRemote = remotes[0];
+      const firstRemote = pickBestRemoteParticipant(remotes);
       if (!firstRemote) {
         setLkRemoteVideoTrack(null);
         setLkRemoteAudioTrack(null);
+        setDiag({ remoteCount: 0, remoteVideoCount: 0, remoteAudioCount: 0 });
         return;
       }
 
       let remoteVTrack: RemoteTrack | null = null;
       let remoteATrack: RemoteTrack | null = null;
+      let remoteVideoCount = 0;
+      let remoteAudioCount = 0;
       for (const pub of firstRemote.trackPublications.values()) {
         if (!pub.isSubscribed || !pub.track || pub.isMuted) continue;
-        if (pub.kind === Track.Kind.Video && !remoteVTrack) {
-          remoteVTrack = pub.track as RemoteTrack;
+        if (pub.kind === Track.Kind.Video) {
+          remoteVideoCount += 1;
+          if (!remoteVTrack) remoteVTrack = pub.track as RemoteTrack;
         }
-        if (pub.kind === Track.Kind.Audio && !remoteATrack) {
-          remoteATrack = pub.track as RemoteTrack;
+        if (pub.kind === Track.Kind.Audio) {
+          remoteAudioCount += 1;
+          if (!remoteATrack) remoteATrack = pub.track as RemoteTrack;
         }
       }
 
       setLkRemoteVideoTrack(remoteVTrack);
       setLkRemoteAudioTrack(remoteATrack);
+      setDiag({ remoteCount: remotes.length, remoteVideoCount, remoteAudioCount });
+    };
+
+    const appendMediaWarning = (msg: string) => {
+      if (cancelled) return;
+      setMediaWarning((prev) => (prev ? `${prev} ${msg}` : msg));
     };
 
     const enableWithRetry = async (
       kind: 'camera' | 'microphone',
       fn: () => Promise<unknown>,
     ): Promise<boolean> => {
+      const label = kind === 'camera' ? 'Camera' : 'Microphone';
+      const runOnce = async () => {
+        const raw = fn();
+        raw.catch(() => {});
+        const pub = await withTimeout(raw, MEDIA_ENABLE_TIMEOUT_MS, label);
+        if (!pub) {
+          throw new Error(`${label} returned no active track`);
+        }
+      };
+
       try {
-        await fn();
+        await runOnce();
         return true;
       } catch (err) {
         if (isTransientDeviceLockError(err)) {
-          await new Promise((r) => setTimeout(r, 450));
+          await new Promise((r) => setTimeout(r, 500));
           if (cancelled) return false;
           try {
-            await fn();
+            await runOnce();
             return true;
           } catch (retryErr) {
-            if (!cancelled) {
-              setMediaWarning(
-                kind === 'camera'
-                  ? `Camera unavailable or busy in another app/tab (${extractErrorMessage(retryErr, 'device busy')}). Continuing with audio.`
-                  : `Microphone unavailable or busy (${extractErrorMessage(retryErr, 'device busy')}).`,
-              );
-            }
+            appendMediaWarning(
+              kind === 'camera'
+                ? `Camera unavailable or busy in another app/tab (${extractErrorMessage(retryErr, 'device busy')}).`
+                : `Microphone unavailable or busy (${extractErrorMessage(retryErr, 'device busy')}).`,
+            );
             return false;
           }
         }
-        if (!cancelled) {
-          setMediaWarning(
-            kind === 'camera'
-              ? `Could not turn on camera (${extractErrorMessage(err, 'permission or hardware error')}).`
-              : `Could not turn on microphone (${extractErrorMessage(err, 'permission or hardware error')}).`,
-          );
-        }
+        appendMediaWarning(
+          kind === 'camera'
+            ? `Could not turn on camera (${extractErrorMessage(err, 'permission or hardware error')}).`
+            : `Could not turn on microphone (${extractErrorMessage(err, 'permission or hardware error')}).`,
+        );
         return false;
       }
     };
@@ -314,9 +396,9 @@ export function VideoCallStage({
       const startVideoOn = initialVideoOnRef.current;
       const audioOnlyFallback = audioOnlyFallbackRef.current;
 
-      // Release preview stream and give OS webcam drivers time to unlock cleanly
+      // Release preview stream and give OS webcam drivers extra headroom on Windows to unlock cleanly
       mediaRef.current.stopAll();
-      await new Promise((r) => setTimeout(r, 150));
+      await new Promise((r) => setTimeout(r, 350));
       if (cancelled) return;
 
       // Disable adaptiveStream & dynacast for a 1-on-1 clinical call so full video quality
@@ -326,6 +408,7 @@ export function VideoCallStage({
       livekitRef.current = room;
 
       const syncAll = () => syncTracksAndParticipants(room);
+      syncLiveKitRef.current = syncAll;
 
       room.on(RoomEvent.ConnectionStateChanged, (state) => {
         if (cancelled) return;
@@ -354,18 +437,15 @@ export function VideoCallStage({
       room.on(RoomEvent.TrackSubscribed, syncAll);
       room.on(RoomEvent.TrackUnsubscribed, syncAll);
       room.on(RoomEvent.TrackSubscriptionFailed, () => {
-        if (!cancelled) {
-          setMediaWarning('A media stream failed to subscribe. Select Reconnect if video does not appear.');
-        }
+        appendMediaWarning('A media stream failed to subscribe. Select Reconnect if video does not appear.');
       });
       room.on(RoomEvent.TrackMuted, syncAll);
       room.on(RoomEvent.TrackUnmuted, syncAll);
       room.on(RoomEvent.LocalTrackPublished, syncAll);
       room.on(RoomEvent.LocalTrackUnpublished, syncAll);
+      room.on(RoomEvent.ActiveDeviceChanged, syncAll);
       room.on(RoomEvent.MediaDevicesError, (err) => {
-        if (!cancelled) {
-          setMediaWarning(extractErrorMessage(err, 'Unable to access camera or microphone.'));
-        }
+        appendMediaWarning(extractErrorMessage(err, 'Unable to access camera or microphone.'));
       });
 
       try {
@@ -376,26 +456,41 @@ export function VideoCallStage({
         setConnectionError(null);
         syncAll();
 
+        // Periodically reconcile peer & track state in case any SDK event races or drops
+        reconcileTimer = setInterval(syncAll, 2000);
+
+        // Enable mic and camera independently with timeouts so a hung webcam never blocks audio or hides errors
+        const jobs: Array<Promise<void>> = [];
         if (startAudioOn) {
-          const ok = await enableWithRetry('microphone', () =>
-            room.localParticipant.setMicrophoneEnabled(true),
+          jobs.push(
+            enableWithRetry('microphone', () => room.localParticipant.setMicrophoneEnabled(true)).then(
+              (ok) => {
+                if (!cancelled) {
+                  setSdkHasAudio(true);
+                  setSdkLocalAudio(ok);
+                }
+              },
+            ),
           );
-          if (!cancelled) {
-            setSdkHasAudio(ok);
-            setSdkLocalAudio(ok);
-          }
         }
         if (startVideoOn && !audioOnlyFallback) {
-          const ok = await enableWithRetry('camera', () =>
-            room.localParticipant.setCameraEnabled(true),
+          jobs.push(
+            enableWithRetry('camera', () => room.localParticipant.setCameraEnabled(true)).then(
+              (ok) => {
+                if (!cancelled) {
+                  setSdkHasVideo(true);
+                  setSdkLocalVideo(ok);
+                }
+              },
+            ),
           );
-          if (!cancelled) {
-            setSdkHasVideo(ok);
-            setSdkLocalVideo(ok);
-          }
         }
+
+        await Promise.allSettled(jobs);
+        initializingMediaRef.current = false;
         syncAll();
       } catch (err) {
+        initializingMediaRef.current = false;
         if (!cancelled) {
           setConnectionState('error');
           setConnectionError(extractErrorMessage(err));
@@ -407,6 +502,9 @@ export function VideoCallStage({
 
     return () => {
       cancelled = true;
+      initializingMediaRef.current = false;
+      syncLiveKitRef.current = null;
+      if (reconcileTimer) clearInterval(reconcileTimer);
       const toClose = ownedRoom;
       if (livekitRef.current === toClose) {
         livekitRef.current = null;
@@ -568,12 +666,24 @@ export function VideoCallStage({
   const handleToggleAudio = () => {
     if (isLiveKit) {
       const next = !sdkLocalAudio;
+      const room = livekitRef.current;
+      if (!room) {
+        setMediaWarning('Still connecting to the video room. Please wait a moment.');
+        return;
+      }
       setSdkLocalAudio(next);
-      void livekitRef.current?.localParticipant
-        .setMicrophoneEnabled(next)
-        .then(() => {
+      const raw = room.localParticipant.setMicrophoneEnabled(next);
+      raw.catch(() => {});
+      void withTimeout(raw, MEDIA_ENABLE_TIMEOUT_MS, 'Microphone')
+        .then((pub) => {
+          if (next && !pub) {
+            setSdkLocalAudio(false);
+            setMediaWarning('Microphone could not be started.');
+            return;
+          }
           setSdkHasAudio(true);
           if (next) setMediaWarning(null);
+          syncLiveKitRef.current?.();
         })
         .catch((err) => {
           setSdkLocalAudio(!next);
@@ -593,12 +703,24 @@ export function VideoCallStage({
   const handleToggleVideo = () => {
     if (isLiveKit) {
       const next = !sdkLocalVideo;
+      const room = livekitRef.current;
+      if (!room) {
+        setMediaWarning('Still connecting to the video room. Please wait a moment.');
+        return;
+      }
       setSdkLocalVideo(next);
-      void livekitRef.current?.localParticipant
-        .setCameraEnabled(next)
-        .then(() => {
+      const raw = room.localParticipant.setCameraEnabled(next);
+      raw.catch(() => {});
+      void withTimeout(raw, MEDIA_ENABLE_TIMEOUT_MS, 'Camera')
+        .then((pub) => {
+          if (next && !pub) {
+            setSdkLocalVideo(false);
+            setMediaWarning('Camera could not be started.');
+            return;
+          }
           setSdkHasVideo(true);
           if (next) setMediaWarning(null);
+          syncLiveKitRef.current?.();
         })
         .catch((err) => {
           setSdkLocalVideo(!next);
@@ -714,6 +836,32 @@ export function VideoCallStage({
         </div>
       )}
 
+      {/* Presence Mismatch Banner: peer is on the call page in DB, but absent from the live video room */}
+      {isOnline &&
+        isRealProvider &&
+        effectiveStatus === 'connected' &&
+        !remoteConnected &&
+        peerPresent && (
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-2 bg-status-warning/15 border-b border-status-warning/35 px-4 py-2 text-caption text-[#FDE68A]"
+          >
+            <span className="min-w-0 break-words">
+              {peerLabel} is on the consultation page but not connected to this video session yet.
+              Ask them to refresh the page (Ctrl+Shift+R) or select Reconnect.
+            </span>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={() => setRetryKey((k) => k + 1)}
+            >
+              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+              Reconnect
+            </Button>
+          </div>
+        )}
+
       {/* Local Camera / Mic Device Warning Banner (never swallow device failures silently) */}
       {mediaWarning && effectiveStatus !== 'error' && (
         <div
@@ -729,25 +877,44 @@ export function VideoCallStage({
               onClick={() => {
                 setMediaWarning(null);
                 const room = livekitRef.current;
-                if (!room) return;
-                void room.localParticipant
-                  .setCameraEnabled(true)
-                  .then(() => {
+                if (!room) {
+                  setRetryKey((k) => k + 1);
+                  return;
+                }
+                const camRaw = room.localParticipant.setCameraEnabled(true);
+                camRaw.catch(() => {});
+                void withTimeout(camRaw, MEDIA_ENABLE_TIMEOUT_MS, 'Camera')
+                  .then((pub) => {
+                    if (!pub) {
+                      setMediaWarning('Camera returned no active stream.');
+                      return;
+                    }
                     setSdkHasVideo(true);
                     setSdkLocalVideo(true);
+                    syncLiveKitRef.current?.();
                   })
                   .catch((err) => {
                     setMediaWarning(
                       `Camera still unavailable (${extractErrorMessage(err, 'device busy')}).`,
                     );
                   });
-                void room.localParticipant
-                  .setMicrophoneEnabled(true)
-                  .then(() => {
+
+                const micRaw = room.localParticipant.setMicrophoneEnabled(true);
+                micRaw.catch(() => {});
+                void withTimeout(micRaw, MEDIA_ENABLE_TIMEOUT_MS, 'Microphone')
+                  .then((pub) => {
+                    if (!pub) return;
                     setSdkHasAudio(true);
                     setSdkLocalAudio(true);
+                    syncLiveKitRef.current?.();
                   })
-                  .catch(() => {});
+                  .catch((err) => {
+                    setMediaWarning((prev) =>
+                      prev
+                        ? `${prev} Microphone unavailable (${extractErrorMessage(err, 'device busy')}).`
+                        : `Microphone unavailable (${extractErrorMessage(err, 'device busy')}).`,
+                    );
+                  });
               }}
             >
               <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
@@ -783,7 +950,7 @@ export function VideoCallStage({
       {/* Main Stage (bounded height on desktop so controls + PiP stay above the fold) */}
       <div className="relative w-full aspect-[4/3] sm:aspect-[16/9] min-h-[260px] max-h-[64vh] bg-[#081018] flex items-center justify-center p-4 pb-24 sm:pb-4 overflow-hidden">
         {/* Keep audio element mounted whenever real provider is active so audio plays immediately */}
-        {isRealProvider && <audio ref={remoteAudioRef} autoPlay />}
+        {isRealProvider && <audio ref={remoteAudioRef} autoPlay playsInline />}
 
         {isRealProvider && remoteConnected && hasRemoteVideo ? (
           <video
@@ -894,10 +1061,46 @@ export function VideoCallStage({
           </Button>
         </div>
 
-        <Button type="button" size="sm" variant="danger" onClick={onLeave}>
-          <PhoneOff className="h-4 w-4" aria-hidden="true" />
-          {leaveLabel}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {isRealProvider && (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="text-[#D7DFDA] border border-white/15 hover:bg-white/10"
+              onClick={() => setRetryKey((k) => k + 1)}
+            >
+              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+              Reconnect
+            </Button>
+          )}
+          <Button type="button" size="sm" variant="danger" onClick={onLeave}>
+            <PhoneOff className="h-4 w-4" aria-hidden="true" />
+            {leaveLabel}
+          </Button>
+        </div>
+      </div>
+
+      {/* Non-PHI session diagnostics bar so stale builds & peer/track mismatches are visible immediately */}
+      <div
+        data-testid="video-diagnostics"
+        className="border-t border-white/10 bg-[#0B131C] px-3 sm:px-4 py-1.5 font-mono text-[11px] text-[#9FB0A8] flex flex-wrap items-center gap-x-3 gap-y-0.5"
+      >
+        <span>Room: {joinInfo.roomName}</span>
+        <span>Provider: {joinInfo.provider}</span>
+        <span>
+          Peers: {remoteConnected ? Math.max(diag.remoteCount, isLiveKit ? 0 : 1) : 0} (DB:{' '}
+          {peerPresent ? 'yes' : 'no'})
+        </span>
+        <span>
+          Local: mic {effectiveAudioEnabled ? 'on' : 'off'} / cam {effectiveVideoEnabled ? 'on' : 'off'}
+        </span>
+        {isLiveKit && (
+          <span>
+            Remote: v{diag.remoteVideoCount} a{diag.remoteAudioCount}
+          </span>
+        )}
+        <span>Build: {APP_COMMIT}</span>
       </div>
     </div>
   );

@@ -57,7 +57,8 @@ export function DoctorVideoCallPage() {
   const [endVisitOpen, setEndVisitOpen] = useState(false);
   const autoJoinedRef = useRef(false);
 
-  const media = useMediaDevices(!joinInfo || joinInfo.provider === 'fake');
+  // Only run local preview capture for the fake/local provider; let LiveKit/Daily own hardware directly once joined
+  const media = useMediaDevices(joinInfo?.provider === 'fake');
 
   const aptQuery = useQuery({
     queryKey: ['doctor', 'appointment', id],

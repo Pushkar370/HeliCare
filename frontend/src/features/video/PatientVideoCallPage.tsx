@@ -256,9 +256,24 @@ export function PatientVideoCallPage() {
                   {formatIstShortDateTime(roomStatus.joinClosesAt)}
                 </span>
               </p>
-              <Button variant="secondary" onClick={() => navigate(`/patient/appointments/${id}`)}>
-                Back to appointment
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                {joinError && !terminalOrInvalid && (
+                  <Button
+                    variant="secondary"
+                    loading={joinMutation.isPending}
+                    onClick={() => {
+                      setJoinError(null);
+                      joinMutation.mutate();
+                    }}
+                  >
+                    <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                    Retry join
+                  </Button>
+                )}
+                <Button variant="secondary" onClick={() => navigate(`/patient/appointments/${id}`)}>
+                  Back to appointment
+                </Button>
+              </div>
             </CardContent>
           )}
         </Card>

@@ -1044,7 +1044,7 @@ export function VideoCallStage({
             aria-pressed={!effectiveVideoEnabled}
             disabled={!effectiveHasVideo}
             title={!effectiveHasVideo ? 'No camera detected (audio-only mode)' : undefined}
-            className={!effectiveVideoEnabled ? 'text-white border border-white/25 hover:bg-white/10' : ''}
+            className={!effectiveVideoEnabled ? '!text-white !border-white/25 hover:!bg-white/10 hover:!border-white/40' : ''}
             onClick={handleToggleVideo}
           >
             {effectiveVideoEnabled ? (
@@ -1067,7 +1067,7 @@ export function VideoCallStage({
               type="button"
               size="sm"
               variant="ghost"
-              className="text-[#D7DFDA] border border-white/15 hover:bg-white/10"
+              className="!text-white !border-white/25 hover:!bg-white/10 hover:!border-white/40"
               onClick={() => setRetryKey((k) => k + 1)}
             >
               <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />

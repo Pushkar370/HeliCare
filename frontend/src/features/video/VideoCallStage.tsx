@@ -781,7 +781,7 @@ export function VideoCallStage({
       )}
 
       {/* Main Stage (bounded height on desktop so controls + PiP stay above the fold) */}
-      <div className="relative aspect-[4/3] sm:aspect-[16/9] min-h-[260px] max-h-[64vh] bg-[#081018] flex items-center justify-center p-4 pb-24 sm:pb-4 overflow-hidden">
+      <div className="relative w-full aspect-[4/3] sm:aspect-[16/9] min-h-[260px] max-h-[64vh] bg-[#081018] flex items-center justify-center p-4 pb-24 sm:pb-4 overflow-hidden">
         {/* Keep audio element mounted whenever real provider is active so audio plays immediately */}
         {isRealProvider && <audio ref={remoteAudioRef} autoPlay />}
 

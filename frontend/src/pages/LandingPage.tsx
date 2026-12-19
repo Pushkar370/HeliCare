@@ -533,14 +533,14 @@ export function LandingPage() {
               </p>
             </div>
 
-            <div className="hc-reveal-group grid gap-5 lg:grid-cols-3">
-              <div className="hc-reveal-item hc-hover-lift">
+            <div className="hc-reveal-group grid grid-cols-1 gap-5 lg:grid-cols-3">
+              <div className="hc-reveal-item hc-hover-lift min-w-0">
                 <PatientRolePreview />
               </div>
-              <div className="hc-reveal-item hc-hover-lift">
+              <div className="hc-reveal-item hc-hover-lift min-w-0">
                 <DoctorRolePreview />
               </div>
-              <div className="hc-reveal-item hc-hover-lift">
+              <div className="hc-reveal-item hc-hover-lift min-w-0">
                 <AdminRolePreview />
               </div>
             </div>

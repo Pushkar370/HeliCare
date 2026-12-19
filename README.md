@@ -2,7 +2,7 @@
 
 **Live Demo:** https://helicare-demo.vercel.app
 
-A full-stack telehealth and outpatient clinic management platform built with three genuinely distinct portals (**Patient**, **Doctor**, and **Admin**), private unrecorded video consultations via **Daily.co**, database-enforced double-booking prevention, immutable versioned prescriptions, TOTP MFA, and DPDP-oriented privacy workflows.
+A full-stack telehealth and outpatient clinic management platform built with three genuinely distinct portals (**Patient**, **Doctor**, and **Admin**), private unrecorded WebRTC video consultations via **LiveKit Cloud**, database-enforced double-booking prevention, immutable versioned prescriptions, TOTP MFA, and DPDP-oriented privacy workflows.
 
 > [!IMPORTANT]
 > **Synthetic Showcase Only:** All pre-seeded profiles, schedules, prescriptions, records, and audit entries use synthetic `.example` data. Do **not** enter real patient or clinical information.
@@ -16,15 +16,15 @@ Open **https://helicare-demo.vercel.app** and click any button under **Try the d
 | Role | Email | Portal Design & Key Capabilities |
 | :--- | :--- | :--- |
 | **Patient** | `aarav.patel@patient.example` | Clean top-nav portal: overview KPIs, doctor search & IST slot picker, booking/cancel/reschedule (2-hour rule), print-friendly prescriptions, health records, privacy consents & data-rights requests |
-| **Doctor** | `dr.ananya@clinic.example` | Pine-rail clinician workbench: schedule & queue, availability/time-off editor, draft → issued → linked correction prescriptions, clinical notes & vitals, Daily.co split-view video calls |
+| **Doctor** | `dr.ananya@clinic.example` | Pine-rail clinician workbench: schedule & queue, availability/time-off editor, draft → issued → linked correction prescriptions, clinical notes & vitals, LiveKit split-view video calls |
 | **Admin** | `ops.admin@clinic.example` | Operations console: zero-filled analytics charts + accessible tables, doctor onboarding invites & verification, appointments monitor, immutable audit logs, data-rights queue, security/MFA controls, **System Health** |
 
 ### Testing Live Video Calls (Patient + Doctor Simultaneously)
 
-Normal tabs inside the same browser window share the same `HttpOnly` refresh cookie (`hc_refresh`), so signing in as Doctor in Tab 2 overwrites the Patient session from Tab 1. To test both sides of a **Daily.co** call at the same time:
+Normal tabs inside the same browser window share the same `HttpOnly` refresh cookie (`hc_refresh`), so signing in as Doctor in Tab 2 overwrites the Patient session from Tab 1. To test both sides of a **LiveKit** video call at the same time:
 
 - **Recommended (real audio/video, no echo):** Open **Patient** on your laptop and **Doctor** on your phone.
-- **Same laptop only:** Open **Patient** in a regular browser window and **Doctor** in an **Incognito / InPrivate** window (or a second browser such as Firefox/Edge). If your OS locks the webcam to one window, toggle camera off on one side to test the audio-only fallback.
+- **Same laptop only:** Open **Patient** in a regular browser window and **Doctor** in an **Incognito / InPrivate** window (or a second browser such as Firefox/Edge). If your OS locks the webcam to one window, toggle camera off on one side or use two devices for two-way camera video.
 - **Checklist:** Join inside the appointment window (**10 minutes before** start through end + 30 min grace), accept **video consultation consent** on the Patient side, and start the visit from the Doctor portal to admit the Patient from the waiting room.
 
 ---
@@ -45,7 +45,7 @@ flowchart LR
   Browser["Browser (React 19 + TS + Vite)"] -->|Same-origin HTTPS| Vercel["Vercel Hobby\n/api/*, /health, /ready rewrite"]
   Vercel -->|Proxy + HttpOnly cookies| Render["Render Web Service\nExpress + TypeScript + Zod"]
   Render -->|Pooled TLS| Neon["Neon PostgreSQL 17\n(Singapore ap-southeast-1)"]
-  Render -->|Private non-recorded rooms| Daily["Daily.co WebRTC"]
+  Render -.->|Private non-recorded rooms| LiveKit["LiveKit Cloud WebRTC\n(India South / Hyderabad)"]
 ```
 
 - **Same-site refresh cookies:** Both local development (`frontend/vite.config.ts`) and production (`frontend/vercel.json`) proxy `/api/:path*`, `/health`, and `/ready` through the frontend origin so rotating `HttpOnly`, `Secure`, `SameSite=Lax` refresh cookies work reliably in Safari alongside `X-CSRF-Check` and Origin validation.
@@ -59,9 +59,9 @@ flowchart LR
 | **Frontend** | React 19, TypeScript, Vite 6, Tailwind CSS 3, TanStack Query, React Hook Form, Zod, GSAP + ScrollTrigger, Lenis, Lucide React |
 | **Backend** | Node.js, Express 4, TypeScript, Zod, Argon2id, JWT, Pino, Helmet, Multer, `@aws-sdk/client-s3` |
 | **Database & Jobs** | PostgreSQL 17 (`btree_gist`, `pg_trgm`), `node-pg-migrate`, `pg-boss` v12 |
-| **Video** | Daily.co (`@daily-co/daily-js` + REST API behind a swappable `VideoProvider` interface) |
+| **Video** | LiveKit Cloud (`livekit-client` WebRTC; swappable `VideoProvider` interface with LiveKit, Daily.co, and local Fake adapters) |
 | **Testing & Quality** | Vitest, Supertest, Testing Library, Playwright, `axe-core`, `autocannon`, GitHub Actions, CodeQL, Dependabot |
-| **Demo Hosting** | Vercel Hobby (frontend + rewrite proxy), Render Free (API, Singapore), Neon Free (PostgreSQL 17, Singapore), Daily.co Free |
+| **Demo Hosting** | Vercel Hobby (frontend + rewrite proxy), Render Free (API, Singapore), Neon Free (PostgreSQL 17, Singapore), LiveKit Cloud Build Free |
 
 ---
 
@@ -71,7 +71,7 @@ flowchart LR
 - **Append-only audit trail:** `BEFORE UPDATE OR DELETE` trigger on `audit_logs` raising SQLSTATE `42501`; zero clinical text, passwords, or tokens written to logs or Sentry (`beforeSend` scrubbing + pseudonymous SHA-256 user IDs).
 - **Immutable versioned prescriptions:** Draft → issued prescriptions lock via database triggers; amendments chain forward through `supersedes_id`.
 - **Auth & MFA hardening:** Short-lived in-memory access tokens; rotating `HttpOnly` refresh families with reuse detection; Argon2id hashing; progressive login lockout; mandatory TOTP MFA with replay protection and versioned encryption (`MFA_ENCRYPTION_KEY_VERSION`) for doctors and admins; least-privilege `helicare_app` PostgreSQL role for production.
-- **Privacy & telehealth controls:** Versioned DPDP and video-consultation consents (blocking calls when withdrawn), machine-readable JSON data exports (re-auth required), correction and erasure workflows, configurable retention policies, and private Daily.co rooms with recording and transcription explicitly disabled.
+- **Privacy & telehealth controls:** Versioned DPDP and video-consultation consents (blocking calls when withdrawn), machine-readable JSON data exports (re-auth required), correction and erasure workflows, configurable retention policies, and private LiveKit rooms with recording and transcription explicitly disabled.
 - **Shared rate limiting without Redis:** `PostgresRateLimitStore` with periodic expired-row pruning, separating strict password auth (`5/15m` in demo) from demo role switching (`30/15m`), uploads, and global video-join cost guards.
 - **Production adapters ready:** `S3`/`R2` storage adapter, `Resend` email adapter (strictly zero-PHI messages), fail-closed malware-scanner gate (`MALWARE_SCANNER=blocked` when unconfigured), and startup checks refusing default secrets or demo flags when `APP_ENV=production`.
 
@@ -180,7 +180,7 @@ Replace step 1 with `cp backend/.env.example backend/.env`; all `npm run ...` co
 
 Heli Care supports four explicit environments via `APP_ENV`: `local`, `demo`, `staging`, and `production`.
 
-- **`frontend/vercel.json`:** Proxies `/api/:path*`, `/health`, and `/ready` to `https://helicare-api-demo.onrender.com`, serves immutable caching on `/assets/*`, and enforces strict CSP + `Permissions-Policy` allowing `https://*.daily.co` camera/mic access.
+- **`frontend/vercel.json`:** Proxies `/api/:path*`, `/health`, and `/ready` to `https://helicare-api-demo.onrender.com`, serves immutable caching on `/assets/*`, enforces `no-cache, no-store, must-revalidate` on `/index.html`, and applies strict CSP + `Permissions-Policy` allowing LiveKit Cloud (`*.livekit.cloud` / `*.turn.livekit.cloud`) and Daily media origins.
 - **`render.yaml`:** Blueprint for an **always-on clinic deployment** (`starter` web service, `basic-256mb` PostgreSQL 17, `preDeployCommand` running migrations + `pg-boss` init, `healthCheckPath: /health`, `npm ci --include=dev && npm run build`).
 - **Production checklist:** Provision a dedicated domain with verified DNS (`SPF`/`DKIM`/`DMARC`) for Resend, S3/R2 private bucket + malware scanner (`MALWARE_SCANNER=blocked` until configured), run `backend/scripts/setup-least-privilege-role.sql` for `helicare_app`, run `npm run bootstrap:admin`, enable `ENABLE_REMINDER_WORKER=true`, and use independent scheduled backups (`scripts/backup-db.{ps1,sh}`).
 

@@ -3,6 +3,12 @@
 All notable changes to Heli Care are documented in this file.
 Versioning follows [Semantic Versioning](https://semver.org/): `vMAJOR.MINOR.PATCH` (`git tag -a v1.0.0 -m "Release v1.0.0"`).
 
+## [1.0.1] - 2026-12-19 (LiveKit Cloud WebRTC & Video Hardening)
+### Added
+- **LiveKit Cloud** (`LiveKitVideoProvider` + `livekit-client`) as the no-card free-tier WebRTC provider (`wss://*.livekit.cloud`), auto-selected in `APP_ENV=demo` when `LIVEKIT_*` environment variables are configured.
+- Parallel timeout-guarded (10s) mic and camera initialization, 2-second LiveKit peer/track state reconciliation, `track.attach()`/`detach()` full-resolution rendering, `Reconnect` + `Retry devices` controls, DB-vs-LiveKit presence mismatch warnings, and a non-PHI stage diagnostics strip (`__APP_COMMIT__`).
+- Explicit `Cache-Control: no-cache, no-store, must-revalidate` on `/index.html` in `frontend/vercel.json` and zero-subprocess `.git/HEAD` build commit resolution in `frontend/vite.config.ts`.
+
 ## [1.0.0] - 2026-12-18 (Phase 10: Launch Readiness, Live Demo Deployment & Portfolio Polish)
 ### Added
 - Live `$0` demo stack deployed on **Vercel** (`https://helicare-demo.vercel.app`), **Render Free** (Singapore), **Neon PostgreSQL 17** (Singapore), and **Daily.co** (real private unrecorded video rooms).
@@ -54,7 +60,7 @@ Versioning follows [Semantic Versioning](https://semver.org/): `vMAJOR.MINOR.PAT
 2. Run `npm run test:all`, `npm run db:restore-drill`, `npm run test:perf`, and confirm CI checks pass on `main`.
 3. Tag the release cleanly:
    ```powershell
-   git tag -a v0.9.0 -m "Release v0.9.0"
+   git tag -a v1.0.1 -m "Release v1.0.1"
    git push origin main --tags
    ```
 4. Deploy migrations + backend to staging, run `node scripts/smoke-test.mjs --url <stagingUrl> --env staging`, verify the manual staging checklist in `docs/DEPLOYMENT.md`, then promote to production.

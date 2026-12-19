@@ -4,7 +4,11 @@ import { demoLogin, DemoRole } from '../services/demo.service.js';
 import { REFRESH_COOKIE_NAME } from './auth.controller.js';
 import { Pool } from 'pg';
 
-export function createDemoController(pool: Pool, env: AppEnv) {
+export function createDemoController(
+  pool: Pool,
+  env: AppEnv,
+  options: { videoSimulated?: boolean } = {},
+) {
   const cookieOptions = {
     httpOnly: true,
     secure: env.COOKIE_SECURE,
@@ -18,11 +22,16 @@ export function createDemoController(pool: Pool, env: AppEnv) {
     status(_req: Request, res: Response) {
       res.status(200).json({
         demo: true,
-        bannerText: 'Demo - synthetic data - resets daily',
+        bannerText: 'Demo — synthetic data only · do not enter real patient info',
         registrationEnabled: false,
         realEmailEnabled: false,
         uploadsEnabled: env.MALWARE_SCANNER === 'allow_unscanned',
-        videoSimulated: !env.DAILY_API_KEY,
+        videoSimulated:
+          options.videoSimulated ??
+          !(
+            (env.LIVEKIT_URL?.trim() && env.LIVEKIT_API_KEY?.trim() && env.LIVEKIT_API_SECRET?.trim()) ||
+            env.DAILY_API_KEY?.trim()
+          ),
         roles: ['patient', 'doctor', 'admin'],
       });
     },

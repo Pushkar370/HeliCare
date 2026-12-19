@@ -51,7 +51,7 @@ export function PatientVideoCallPage() {
   const media = useMediaDevices(
     stage === 'device_check' ||
       stage === 'waiting_room' ||
-      (stage === 'in_call' && joinInfo?.provider !== 'daily'),
+      (stage === 'in_call' && (!joinInfo || joinInfo.provider === 'fake')),
   );
 
   const aptQuery = useQuery({

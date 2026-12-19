@@ -49,7 +49,7 @@ services:
       - key: EMAIL_PROVIDER
         value: resend
       - key: VIDEO_PROVIDER
-        value: daily
+        value: livekit # 'livekit' (no credit card free tier) or 'daily'
       - key: ENABLE_REMINDER_WORKER
         value: 'true'
       - key: DATABASE_URL
@@ -80,8 +80,14 @@ services:
         sync: false
       - key: EMAIL_FROM
         sync: false # e.g. Heli Care <noreply@clinic.example>
-      - key: DAILY_API_KEY
+      - key: LIVEKIT_URL
+        sync: false # wss://<project>.livekit.cloud
+      - key: LIVEKIT_API_KEY
         sync: false
+      - key: LIVEKIT_API_SECRET
+        sync: false
+      - key: DAILY_API_KEY
+        sync: false # Optional if VIDEO_PROVIDER=daily
       - key: DAILY_DOMAIN
         sync: false
 

@@ -3,7 +3,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import { createReminderScheduler } from '../src/jobs/reminders.js';
 import { DevEmailProvider } from '../src/lib/email.js';
-import { FakeVideoProvider } from '../src/lib/video.js';
+import { FakeVideoProvider, LiveKitVideoProvider } from '../src/lib/video.js';
+import jwt from 'jsonwebtoken';
 import { createAppointmentsService } from '../src/services/appointments.service.js';
 import { createVideoService } from '../src/services/video.service.js';
 import { seedDatabase } from '../seeds/seed.js';
@@ -444,5 +445,67 @@ describe('Phase 4B Fixes & Phase 5 Video Consultations', () => {
     const auditText = JSON.stringify(auditRows.rows);
     expect(auditText).not.toContain(pJoinAtOpen.token);
     expect(auditText).not.toContain(dJoin.token);
+  });
+
+  it('signs valid unrecorded LiveKit Cloud JWT participant tokens and selects livekit in APP_ENV=demo', async () => {
+    const lkUrl = 'wss://helicare-test.livekit.cloud/';
+    const lkKey = 'APItestkey123';
+    const lkSecret = 'super-secret-livekit-test-signing-key-32b';
+    const lk = new LiveKitVideoProvider({ url: lkUrl, apiKey: lkKey, apiSecret: lkSecret });
+
+    const exp = new Date(Date.now() + 30 * 60_000);
+    const room = await lk.ensurePrivateRoom({
+      appointmentId: '44444444-4444-4444-8444-444444444499',
+      expiresAt: exp,
+    });
+    expect(room.provider).toBe('livekit');
+    expect(room.roomUrl).toBe('wss://helicare-test.livekit.cloud');
+    expect(room.roomName).toBe('hc-44444444444444448444');
+
+    const token = await lk.createParticipantToken({
+      roomName: room.roomName,
+      userId: patient1Id,
+      userName: 'Aarav Patel',
+      role: 'patient',
+      expiresAt: exp,
+    });
+    const decoded = jwt.verify(token, lkSecret) as {
+      iss: string;
+      sub: string;
+      name: string;
+      nbf: number;
+      exp: number;
+      video: Record<string, unknown>;
+    };
+    expect(decoded.iss).toBe(lkKey);
+    expect(decoded.sub).toBe(patient1Id);
+    expect(decoded.name).toBe('Aarav Patel');
+    expect(decoded.video).toEqual({
+      room: room.roomName,
+      roomJoin: true,
+      canPublish: true,
+      canSubscribe: true,
+      canPublishData: true,
+    });
+    expect(decoded.video.roomRecord).toBeUndefined();
+
+    // Missing credentials rejected at construction
+    expect(() => new LiveKitVideoProvider({ url: '', apiKey: lkKey, apiSecret: lkSecret })).toThrow();
+
+    // Demo app automatically selects livekit when LIVEKIT_* creds are configured
+    const demoApp = createApp(ctx.pool, {
+      ...ctx.env,
+      APP_ENV: 'demo',
+      DEMO_MODE: true,
+      VIDEO_PROVIDER: 'livekit',
+      LIVEKIT_URL: lkUrl,
+      LIVEKIT_API_KEY: lkKey,
+      LIVEKIT_API_SECRET: lkSecret,
+    });
+    const statusRes = await request(demoApp).get('/api/demo/status');
+    expect(statusRes.status).toBe(200);
+    expect(statusRes.body.videoSimulated).toBe(false);
+    const healthRes = await request(demoApp).get('/health');
+    expect(healthRes.body.videoSimulated).toBe(false);
   });
 });

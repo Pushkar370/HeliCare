@@ -721,6 +721,9 @@ describe('Phase 6A Security Hardening & Phase 5 Presence Fixes', () => {
     expect(vercelCsp).toContain('wss://*.pluot.blue');
     expect(vercelCsp).toContain('https://*.dailywebrtc.com');
     expect(vercelCsp).toContain('https://*.dailywebrtc.net');
+    expect(vercelCsp).toContain('https://*.livekit.cloud');
+    expect(vercelCsp).toContain('wss://*.livekit.cloud');
+    expect(vercelCsp).toContain('wss://*.turn.livekit.cloud');
 
     const permissionsPolicy = res.headers['permissions-policy'];
     expect(permissionsPolicy).toContain('camera=(self "https://*.daily.co")');

@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import jwt from 'jsonwebtoken';
 import { AppError } from './errors.js';
 
 export type VideoProviderName = 'daily' | 'fake' | 'livekit';
@@ -127,6 +128,66 @@ export class DailyVideoProvider implements VideoProvider {
       }),
     });
     return created.token;
+  }
+}
+
+/**
+ * LiveKit Cloud / self-hosted adapter.
+ * Free Build tier requires no credit card (5,000 WebRTC participant-minutes/month).
+ * Rooms are created lazily on first participant join; JWT grants use minimum camelCase
+ * permissions with no recording/egress enabled.
+ */
+export class LiveKitVideoProvider implements VideoProvider {
+  public readonly name = 'livekit' as const;
+  private readonly url: string;
+  private readonly apiKey: string;
+  private readonly apiSecret: string;
+
+  constructor(config: { url: string; apiKey: string; apiSecret: string }) {
+    const cleanUrl = config.url.trim().replace(/\/+$/, '');
+    const cleanKey = config.apiKey.trim();
+    const cleanSecret = config.apiSecret.trim();
+    if (!cleanUrl || !cleanKey || !cleanSecret) {
+      throw new Error(
+        'LIVEKIT_URL, LIVEKIT_API_KEY, and LIVEKIT_API_SECRET are required when VIDEO_PROVIDER=livekit',
+      );
+    }
+    this.url = cleanUrl;
+    this.apiKey = cleanKey;
+    this.apiSecret = cleanSecret;
+  }
+
+  async ensurePrivateRoom(input: { appointmentId: string; expiresAt: Date }): Promise<VideoRoomInfo> {
+    const roomName = `hc-${input.appointmentId.replace(/-/g, '').slice(0, 20)}`;
+    return {
+      provider: 'livekit',
+      roomName,
+      roomUrl: this.url,
+      expiresAt: input.expiresAt,
+    };
+  }
+
+  async createParticipantToken(input: CreateParticipantTokenInput): Promise<string> {
+    const nowEpoch = Math.floor(Date.now() / 1000);
+    const expEpoch = Math.max(Math.floor(input.expiresAt.getTime() / 1000), nowEpoch + 60);
+    return jwt.sign(
+      {
+        iss: this.apiKey,
+        sub: input.userId,
+        name: input.userName,
+        nbf: nowEpoch - 10,
+        exp: expEpoch,
+        video: {
+          room: input.roomName,
+          roomJoin: true,
+          canPublish: true,
+          canSubscribe: true,
+          canPublishData: true,
+        },
+      },
+      this.apiSecret,
+      { algorithm: 'HS256' },
+    );
   }
 }
 

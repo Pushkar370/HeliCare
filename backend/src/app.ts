@@ -32,6 +32,7 @@ import {
 import {
   DailyVideoProvider,
   FakeVideoProvider,
+  LiveKitVideoProvider,
   VideoProvider,
 } from './lib/video.js';
 import { recordAuditLog } from './services/audit.service.js';
@@ -162,6 +163,10 @@ export function createApp(pool: Pool, env: AppEnv, deps: AppDependencies = {}) {
     "'self'",
     'https://*.daily.co',
     'wss://*.daily.co',
+    'https://*.livekit.cloud',
+    'wss://*.livekit.cloud',
+    'https://*.turn.livekit.cloud',
+    'wss://*.turn.livekit.cloud',
     ...(env.CSP_CONNECT_EXTRA ?? []),
   ];
   const frameSrc = ["'self'", 'https://*.daily.co', ...(env.CSP_FRAME_EXTRA ?? [])];
@@ -227,15 +232,30 @@ export function createApp(pool: Pool, env: AppEnv, deps: AppDependencies = {}) {
     deps.malwareScanner ?? buildMalwareScannerFromEnv(env);
 
   const isDemoEnv = env.APP_ENV === 'demo';
-  const useDailyVideo = isDemoEnv
-    ? Boolean(env.DAILY_API_KEY && env.DAILY_API_KEY.trim().length > 0)
-    : env.VIDEO_PROVIDER === 'daily';
+  const hasLiveKitCreds = Boolean(
+    env.LIVEKIT_URL?.trim() && env.LIVEKIT_API_KEY?.trim() && env.LIVEKIT_API_SECRET?.trim(),
+  );
+  const hasDailyCreds = Boolean(env.DAILY_API_KEY?.trim());
 
-  const videoProvider: VideoProvider =
+  const resolvedVideoProvider: VideoProvider =
     deps.videoProvider ??
-    (useDailyVideo
-      ? new DailyVideoProvider(env.DAILY_API_KEY ?? '')
-      : new FakeVideoProvider(env.FILE_SIGNING_SECRET));
+    (env.VIDEO_PROVIDER === 'livekit' && hasLiveKitCreds
+      ? new LiveKitVideoProvider({
+          url: env.LIVEKIT_URL!,
+          apiKey: env.LIVEKIT_API_KEY!,
+          apiSecret: env.LIVEKIT_API_SECRET!,
+        })
+      : isDemoEnv && hasLiveKitCreds
+        ? new LiveKitVideoProvider({
+            url: env.LIVEKIT_URL!,
+            apiKey: env.LIVEKIT_API_KEY!,
+            apiSecret: env.LIVEKIT_API_SECRET!,
+          })
+        : (isDemoEnv ? hasDailyCreds : env.VIDEO_PROVIDER === 'daily')
+          ? new DailyVideoProvider(env.DAILY_API_KEY ?? '')
+          : new FakeVideoProvider(env.FILE_SIGNING_SECRET));
+
+  const videoProvider: VideoProvider = resolvedVideoProvider;
 
   const rateLimitStoreCfg = {
     pool,
@@ -308,7 +328,9 @@ export function createApp(pool: Pool, env: AppEnv, deps: AppDependencies = {}) {
 
   // Controllers
   const authController = createAuthController(authService, env);
-  const demoController = createDemoController(pool, env);
+  const demoController = createDemoController(pool, env, {
+    videoSimulated: videoProvider.name === 'fake',
+  });
   const mfaController = createMfaController(mfaService);
   const privacyController = createPrivacyController(privacyService, env);
   const healthController = createHealthController(pool, deps.reminderScheduler, {

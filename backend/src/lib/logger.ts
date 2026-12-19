@@ -34,7 +34,7 @@ function scrubValue(val: unknown, seen = new WeakSet<object>(), depth = 0): unkn
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
     if (
-      /^(password|newPassword|password_hash|passwordHash|token|accessToken|refreshToken|inviteToken|resetToken|verificationToken|mfaChallengeToken|manualSecret|otpauthUrl|recoveryCodes|totpCode|mfa_secret_enc|fileToken|signedToken|signedUrl|meetingToken|videoToken|roomToken|dailyApiKey|DAILY_API_KEY|clinical_notes|clinicalNotes|diagnosis|allergies|emergency_contact|emergencyContact|phone|email|medication_name|medicationName|dosage|fullName|full_name|patientName|cookie|authorization|set-cookie)$/i.test(
+      /^(password|newPassword|password_hash|passwordHash|token|accessToken|refreshToken|inviteToken|resetToken|verificationToken|mfaChallengeToken|manualSecret|otpauthUrl|recoveryCodes|totpCode|mfa_secret_enc|fileToken|signedToken|signedUrl|meetingToken|videoToken|roomToken|dailyApiKey|DAILY_API_KEY|livekitApiKey|LIVEKIT_API_KEY|livekitApiSecret|LIVEKIT_API_SECRET|clinical_notes|clinicalNotes|diagnosis|allergies|emergency_contact|emergencyContact|phone|email|medication_name|medicationName|dosage|fullName|full_name|patientName|cookie|authorization|set-cookie)$/i.test(
         k,
       )
     ) {
@@ -97,6 +97,10 @@ export function createLogger(level = 'info', destination?: DestinationStream) {
           '*.roomToken',
           '*.dailyApiKey',
           '*.DAILY_API_KEY',
+          '*.livekitApiKey',
+          '*.LIVEKIT_API_KEY',
+          '*.livekitApiSecret',
+          '*.LIVEKIT_API_SECRET',
           '*.clinical_notes',
           '*.clinicalNotes',
           '*.diagnosis',

@@ -452,7 +452,7 @@ export interface SystemHealthSnapshot {
     rateLimitStore: 'memory' | 'postgres';
     storageProvider: 'local' | 's3';
     emailProvider: string;
-    videoProvider: 'fake' | 'daily';
+    videoProvider: 'fake' | 'daily' | 'livekit';
     malwareScannerConfigured: boolean;
   };
 }

@@ -125,9 +125,12 @@ const envSchema = z.object({
     .enum(['true', 'false'])
     .default('false')
     .transform((v) => v === 'true'),
-  VIDEO_PROVIDER: z.enum(['fake', 'daily']).default('fake'),
+  VIDEO_PROVIDER: z.enum(['fake', 'daily', 'livekit']).default('fake'),
   DAILY_API_KEY: z.string().optional(),
   DAILY_DOMAIN: z.string().optional(),
+  LIVEKIT_URL: z.string().optional(),
+  LIVEKIT_API_KEY: z.string().optional(),
+  LIVEKIT_API_SECRET: z.string().optional(),
   VIDEO_GRACE_MINUTES: z.coerce.number().int().min(5).max(120).default(30),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
 });
@@ -215,8 +218,14 @@ export function validateProductionEnv(env: AppEnv): void {
   if (env.VIDEO_PROVIDER === 'daily' && !env.DAILY_API_KEY) {
     failures.push('DAILY_API_KEY is required when VIDEO_PROVIDER=daily');
   }
-  if (env.APP_ENV === 'production' && env.VIDEO_PROVIDER !== 'daily') {
-    failures.push('VIDEO_PROVIDER must be "daily" when APP_ENV=production');
+  if (
+    env.VIDEO_PROVIDER === 'livekit' &&
+    (!env.LIVEKIT_URL || !env.LIVEKIT_API_KEY || !env.LIVEKIT_API_SECRET)
+  ) {
+    failures.push('LIVEKIT_URL, LIVEKIT_API_KEY, and LIVEKIT_API_SECRET are required when VIDEO_PROVIDER=livekit');
+  }
+  if (env.APP_ENV === 'production' && env.VIDEO_PROVIDER === 'fake') {
+    failures.push('VIDEO_PROVIDER must be "livekit" or "daily" when APP_ENV=production');
   }
 
   if (failures.length > 0) {

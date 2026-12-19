@@ -711,9 +711,16 @@ describe('Phase 6A Security Hardening & Phase 5 Presence Fixes', () => {
       ?.split(';')
       .map((s) => s.trim())
       .find((s) => s.startsWith('script-src '));
-    expect(vercelScriptSrc).toBe("script-src 'self'");
+    expect(vercelScriptSrc).toBe(
+      "script-src 'self' https://*.daily.co https://*.dailywebrtc.com https://*.dailywebrtc.net",
+    );
     expect(vercelScriptSrc).not.toContain('unsafe-inline');
     expect(vercelScriptSrc).not.toContain('unsafe-eval');
+    expect(vercelCsp).toContain("worker-src 'self' blob:");
+    expect(vercelCsp).toContain('https://*.pluot.blue');
+    expect(vercelCsp).toContain('wss://*.pluot.blue');
+    expect(vercelCsp).toContain('https://*.dailywebrtc.com');
+    expect(vercelCsp).toContain('https://*.dailywebrtc.net');
 
     const permissionsPolicy = res.headers['permissions-policy'];
     expect(permissionsPolicy).toContain('camera=(self "https://*.daily.co")');

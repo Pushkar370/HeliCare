@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -55,8 +55,9 @@ export function DoctorVideoCallPage() {
   const [joinInfo, setJoinInfo] = useState<VideoJoinResponse | null>(null);
   const [joinError, setJoinError] = useState<{ code: string; message: string } | null>(null);
   const [endVisitOpen, setEndVisitOpen] = useState(false);
+  const autoJoinedRef = useRef(false);
 
-  const media = useMediaDevices(true);
+  const media = useMediaDevices(!joinInfo || joinInfo.provider !== 'daily');
 
   const aptQuery = useQuery({
     queryKey: ['doctor', 'appointment', id],
@@ -99,7 +100,9 @@ export function DoctorVideoCallPage() {
 
   useEffect(() => {
     if (!id || !apt || apt.mode !== 'video') return;
+    if (autoJoinedRef.current) return;
     if (['booked', 'confirmed', 'in_progress'].includes(apt.status) && !joinInfo && !joinMutation.isPending && !joinError) {
+      autoJoinedRef.current = true;
       joinMutation.mutate();
     }
   }, [id, apt, joinInfo, joinMutation, joinError]);

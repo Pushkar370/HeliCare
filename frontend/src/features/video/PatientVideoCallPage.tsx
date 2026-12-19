@@ -41,13 +41,18 @@ export function PatientVideoCallPage() {
   const queryClient = useQueryClient();
   const { pushToast } = useToast();
   const previewVideoRef = useRef<HTMLVideoElement | null>(null);
+  const promotingRef = useRef(false);
 
   const [stage, setStage] = useState<PatientCallStage>('device_check');
   const [joinInfo, setJoinInfo] = useState<VideoJoinResponse | null>(null);
   const [joinError, setJoinError] = useState<{ code: string; message: string } | null>(null);
   const [speakerTested, setSpeakerTested] = useState(false);
 
-  const media = useMediaDevices(stage === 'device_check' || stage === 'waiting_room' || stage === 'in_call');
+  const media = useMediaDevices(
+    stage === 'device_check' ||
+      stage === 'waiting_room' ||
+      (stage === 'in_call' && joinInfo?.provider !== 'daily'),
+  );
 
   const aptQuery = useQuery({
     queryKey: ['appointment', id],
@@ -115,15 +120,22 @@ export function PatientVideoCallPage() {
     const s = statusQuery.data;
     if (!s) return;
     if (s.appointmentStatus === 'in_progress') {
-      void videoApi.join(id).then((res) => {
-        setJoinInfo(res);
-        setStage('in_call');
-        pushToast({
-          tone: 'success',
-          title: 'Consultation started',
-          description: 'Your doctor is ready. Connected to video room.',
+      if (promotingRef.current) return;
+      promotingRef.current = true;
+      void videoApi
+        .join(id)
+        .then((res) => {
+          setJoinInfo(res);
+          setStage('in_call');
+          pushToast({
+            tone: 'success',
+            title: 'Consultation started',
+            description: 'Your doctor is ready. Connected to video room.',
+          });
+        })
+        .catch(() => {
+          promotingRef.current = false;
         });
-      });
     } else if (['completed', 'cancelled', 'no_show'].includes(s.appointmentStatus)) {
       media.stopAll();
       setStage('post_call');

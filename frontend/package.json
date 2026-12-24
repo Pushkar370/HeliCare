@@ -35,7 +35,7 @@
     "@testing-library/user-event": "^14.6.15",
     "@types/react": "^19.0.10",
     "@types/react-dom": "^19.0.4",
-    "@vitejs/plugin-react": "^4.3.4",
+    "@vitejs/plugin-react": "^6.3.1",
     "@vitest/coverage-v8": "^5.1.2",
     "autoprefixer": "^10.4.21",
     "jsdom": "^29.1.1",
